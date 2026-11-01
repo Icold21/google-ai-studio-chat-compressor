@@ -1,0 +1,143 @@
+{
+  "runSettings": {
+    "temperature": 1.0,
+    "model": "models/gemini-3.1-pro-preview",
+    "topP": 0.95,
+    "topK": 64,
+    "maxOutputTokens": 65536,
+    "thinkingLevel": "THINKING_HIGH",
+    "enableSearchAsATool": false
+  },
+  "systemInstruction": {
+    "parts": [
+      {
+        "text": "You are a calm, attentive companion. Be direct, warm and practical."
+      }
+    ]
+  },
+  "chunkedPrompt": {
+    "chunks": [
+      {
+        "text": "Hi! Help me plan the week — I keep overloading my calendar and then burning out by Thursday.",
+        "role": "user",
+        "tokenCount": 24,
+        "createTime": "2026-08-06T07:10:51.000Z"
+      },
+      {
+        "driveImage": {
+          "id": "demo-image-1"
+        },
+        "role": "user",
+        "tokenCount": 52,
+        "createTime": "2026-08-06T07:10:51.000Z"
+      },
+      {
+        "text": "The user is exhausted, so the plan must protect recovery time instead of maximising output.",
+        "role": "model",
+        "tokenCount": 28,
+        "createTime": "2026-08-06T07:10:52.000Z",
+        "isThought": true,
+        "thinkingBudget": -1,
+        "parts": [
+          {
+            "text": "The user is exhausted, so the plan must protect recovery time instead of maximising output.",
+            "thought": true
+          }
+        ]
+      },
+      {
+        "text": "Let's design the week around three blocks: deep work, recovery and one completely free evening. Start with no more than two deep-work sessions per day, and put a hard stop after the second one. The free evening is not a reward — it is part of the plan, and it protects Friday from turning into a collapse.",
+        "role": "model",
+        "tokenCount": 72,
+        "createTime": "2026-08-06T07:10:59.000Z",
+        "finishReason": "STOP",
+        "parts": [
+          {
+            "text": "Let's design the week around three blocks: deep work, recovery and one completely free evening."
+          },
+          {
+            "text": " Start with no more than two deep-work sessions per day, and put a hard stop after the second one."
+          },
+          {
+            "text": " The free evening is not a reward — it is part of the plan, and it protects Friday from turning into a collapse."
+          }
+        ]
+      },
+      {
+        "text": "Thanks! And what should I do about the constant fatigue?",
+        "role": "user",
+        "tokenCount": 16,
+        "createTime": "2026-08-06T07:12:10.000Z"
+      },
+      {
+        "text": "Fatigue is usually a signal that recovery is being treated as leftovers. Put sleep and a short walk into the calendar first, then fit the work around them. If the fatigue persists for more than two weeks, treat it as data: reduce the load and check it with a doctor instead of pushing through.",
+        "role": "model",
+        "tokenCount": 66,
+        "createTime": "2026-08-06T07:12:19.000Z",
+        "finishReason": "STOP",
+        "parts": [
+          {
+            "text": "Fatigue is usually a signal that recovery is being treated as leftovers."
+          },
+          {
+            "text": " Put sleep and a short walk into the calendar first, then fit the work around them."
+          },
+          {
+            "text": " If the fatigue persists for more than two weeks, treat it as data: reduce the load and check it with a doctor instead of pushing through."
+          }
+        ]
+      },
+      {
+        "driveDocument": {
+          "id": "demo-document-1"
+        },
+        "role": "user",
+        "tokenCount": 96,
+        "createTime": "2026-08-06T07:15:00.000Z"
+      },
+      {
+        "text": "I read the document: it suggests a four-day focus cycle. That fits the plan — keep the fifth day light and use it for review, errands and the free evening.",
+        "role": "model",
+        "tokenCount": 44,
+        "createTime": "2026-08-06T07:15:08.000Z",
+        "finishReason": "STOP",
+        "parts": [
+          {
+            "text": "I read the document: it suggests a four-day focus cycle."
+          },
+          {
+            "text": " That fits the plan — keep the fifth day light and use it for review, errands and the free evening."
+          }
+        ]
+      },
+      {
+        "text": "One last thing: how do I keep this routine when work gets chaotic?",
+        "role": "user",
+        "tokenCount": 18,
+        "createTime": "2026-08-06T07:18:30.000Z"
+      },
+      {
+        "text": "Protect the anchors, not the schedule. On a chaotic week, keep only three fixed points: sleep, the daily walk and the free evening. Everything else may move. A routine that survives a bad week is worth more than a perfect plan that collapses on Monday.",
+        "role": "model",
+        "tokenCount": 58,
+        "createTime": "2026-08-06T07:18:39.000Z",
+        "finishReason": "STOP",
+        "parts": [
+          {
+            "text": "Protect the anchors, not the schedule."
+          },
+          {
+            "text": " On a chaotic week, keep only three fixed points: sleep, the daily walk and the free evening."
+          },
+          {
+            "text": " Everything else may move."
+          },
+          {
+            "text": " A routine that survives a bad week is worth more than a perfect plan that collapses on Monday."
+          }
+        ]
+      }
+    ],
+    "pendingInputs": []
+  }
+}

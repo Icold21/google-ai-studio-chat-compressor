@@ -248,7 +248,7 @@ pip install -e ".[dev]"
 pytest
 ```
 
-The tests use a synthetic chat from `tests/fixtures/` — no personal data.
+The tests use a synthetic chat from `tests/fixtures/` — no personal data. The English demo used for the screenshots and PDF preview lives in `docs/demo_chat.json`.
 
 ## License
 

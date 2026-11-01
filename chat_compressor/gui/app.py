@@ -55,8 +55,8 @@ class MainWindow(QMainWindow):
         self._dark = self._settings.value("theme", self._default_theme(), type=str) == "dark"
 
         self.setWindowTitle(APP_TITLE)
-        self.resize(1040, 960)
-        self.setMinimumSize(880, 720)
+        self.resize(1040, 900)
+        self.setMinimumSize(880, 700)
         self.setAcceptDrops(True)
         self._apply_theme()
 
