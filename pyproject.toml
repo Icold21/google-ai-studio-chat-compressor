@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "google-ai-studio-chat-compressor"
+version = "1.0.0"
+description = "Сжимает длинные чаты Google AI Studio в компактный PDF/Markdown-архив, сохраняя смысл диалога"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Ivan Kholodilo", email = "Icold21@yandex.ru" }]
+keywords = ["google-ai-studio", "gemini", "chat", "archive", "compression", "pdf", "ollama", "pyqt6"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: Text Processing",
+]
+dependencies = ["reportlab>=4.0"]
+
+[project.optional-dependencies]
+gui = ["PyQt6>=6.5"]
+progress = ["tqdm>=4.66"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+chat-compressor = "chat_compressor.cli:main"
+chat-compressor-gui = "chat_compressor.gui.app:main"
+
+[project.urls]
+Homepage = "https://github.com/Icold21/google-ai-studio-chat-compressor"
+Issues = "https://github.com/Icold21/google-ai-studio-chat-compressor/issues"
+
+[tool.setuptools.packages.find]
+include = ["chat_compressor*"]
+
+[tool.setuptools.package-data]
+chat_compressor = ["gui/assets/*.svg"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

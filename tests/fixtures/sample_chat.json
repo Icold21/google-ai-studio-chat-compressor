@@ -1,0 +1,98 @@
+{
+  "runSettings": {
+    "temperature": 1.0,
+    "model": "models/gemini-test",
+    "topP": 0.95,
+    "topK": 64,
+    "maxOutputTokens": 8192,
+    "thinkingLevel": "THINKING_HIGH",
+    "enableSearchAsATool": false
+  },
+  "systemInstruction": {
+    "parts": [
+      {
+        "text": "Ты — спокойный и внимательный собеседник."
+      }
+    ]
+  },
+  "chunkedPrompt": {
+    "chunks": [
+      {
+        "text": "Привет! Помоги мне разобраться с планом на неделю.",
+        "role": "user",
+        "tokenCount": 20,
+        "createTime": "2026-08-06T07:10:51.000Z"
+      },
+      {
+        "driveImage": {
+          "id": "image-1"
+        },
+        "role": "user",
+        "tokenCount": 50,
+        "createTime": "2026-08-06T07:10:51.000Z"
+      },
+      {
+        "text": "Нужно уточнить контекст и не давать слишком общих советов.",
+        "role": "model",
+        "tokenCount": 30,
+        "createTime": "2026-08-06T07:10:52.000Z",
+        "isThought": true,
+        "thinkingBudget": -1,
+        "parts": [
+          {
+            "text": "Нужно уточнить контекст и не давать слишком общих советов.",
+            "thought": true
+          }
+        ]
+      },
+      {
+        "text": "Привет! Давай разберём неделю по трём блокам: работа, восстановление и один свободный вечер.",
+        "role": "model",
+        "tokenCount": 40,
+        "createTime": "2026-08-06T07:10:59.000Z",
+        "finishReason": "STOP",
+        "parts": [
+          {
+            "text": "Привет! Давай разберём неделю по трём блокам: "
+          },
+          {
+            "text": "работа, восстановление и один свободный вечер."
+          }
+        ]
+      },
+      {
+        "text": "Спасибо! А что делать с усталостью?",
+        "role": "user",
+        "tokenCount": 15,
+        "createTime": "2026-08-06T07:12:10.000Z"
+      },
+      {
+        "text": "",
+        "role": "model",
+        "createTime": "2026-08-06T07:12:12.000Z",
+        "errorMessage": "You've reached your rate limit. Please try again later."
+      },
+      {
+        "driveDocument": {
+          "id": "document-1"
+        },
+        "role": "user",
+        "tokenCount": 100,
+        "createTime": "2026-08-06T07:15:00.000Z"
+      },
+      {
+        "text": "Документ небольшой: начни с первого раздела и отметь два вопроса.",
+        "role": "model",
+        "tokenCount": 25,
+        "createTime": "2026-08-06T07:15:05.000Z",
+        "finishReason": "STOP",
+        "parts": [
+          {
+            "text": "Документ небольшой: начни с первого раздела и отметь два вопроса."
+          }
+        ]
+      }
+    ],
+    "pendingInputs": []
+  }
+}

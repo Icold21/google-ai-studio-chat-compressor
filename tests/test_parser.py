@@ -1,0 +1,115 @@
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from chat_compressor.parser import (
+    ChatParseError,
+    format_datetime,
+    load_chat,
+    parse_chat,
+    parse_timestamp,
+)
+
+FIXTURE = Path(__file__).parent / "fixtures" / "sample_chat.json"
+
+
+@pytest.fixture()
+def archive():
+    return load_chat(FIXTURE)
+
+
+@pytest.fixture()
+def raw():
+    return json.loads(FIXTURE.read_text(encoding="utf-8"))
+
+
+def test_metadata(archive):
+    assert archive.model == "models/gemini-test"
+    assert archive.system_instruction == "Ты — спокойный и внимательный собеседник."
+    assert archive.generation["temperature"] == "1.0"
+    assert archive.generation["top_p"] == "0.95"
+    assert archive.title == "sample chat"
+
+
+def test_turns_and_attachments(archive):
+    # Вложения приходят отдельными чанками с тем же createTime — они должны
+    # склеиться с сообщением, а не превратиться в пустые реплики.
+    assert archive.turn_count == 3
+    first = archive.turns[0]
+    assert first.attachments_label == "1 изображение"
+    assert archive.turns[2].attachments_label == "1 документ"
+    assert archive.turns[2].user_text == ""
+
+
+def test_text_is_lossless(archive):
+    first = archive.turns[0]
+    assert first.user_text == "Привет! Помоги мне разобраться с планом на неделю."
+    assert first.model_text == (
+        "Привет! Давай разберём неделю по трём блокам: "
+        "работа, восстановление и один свободный вечер."
+    )
+    assert first.model_thinking == (
+        "Нужно уточнить контекст и не давать слишком общих советов."
+    )
+
+
+def test_error_chunk_is_kept(archive):
+    second = archive.turns[1]
+    assert second.error and "rate limit" in second.error
+    assert second.model_text == ""
+
+
+def test_token_stats(archive):
+    stats = archive.stats
+    assert stats.input_tokens == 185
+    assert stats.output_tokens == 65
+    assert stats.thinking_tokens == 30
+    assert stats.total_tokens == 280
+
+
+def test_finale_split(archive):
+    main, finale = archive.split_finale(2)
+    assert len(main) == 1
+    assert len(finale) == 2
+    assert archive.split_finale(0) == (archive.turns, [])
+
+
+def test_turn_count_after_merge(raw):
+    chunks = raw["chunkedPrompt"]["chunks"]
+    assert len(chunks) == 8
+    archive = parse_chat(raw, to_local=False)
+    assert archive.turn_count == 3
+
+
+def test_parse_bad_file(tmp_path):
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not json", encoding="utf-8")
+    with pytest.raises(ChatParseError):
+        load_chat(broken)
+
+
+def test_parse_unknown_structure():
+    with pytest.raises(ChatParseError):
+        parse_chat({"foo": "bar"})
+
+
+def test_timestamp_formats():
+    iso = parse_timestamp("2026-08-06T07:10:51.123Z", to_local=False)
+    assert iso == datetime(2026, 8, 6, 7, 10, 51, 123000)
+
+    millis = parse_timestamp(1_754_473_851_000, to_local=False)
+    assert millis is not None
+
+    assert parse_timestamp(None) is None
+    assert parse_timestamp("не дата") is None
+
+
+def test_format_datetime():
+    value = datetime(2026, 8, 6, 7, 10, 51)
+    assert format_datetime(value) == "06.08.2026 в 07:10:51"
+    assert format_datetime(value, style="short") == "06.08.2026, 07:10:51"
+    assert format_datetime(None) == "—"
