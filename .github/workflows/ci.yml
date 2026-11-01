@@ -1,9 +1,9 @@
 name: CI
 
+# Запускается вручную: на бесплатном тарифе GitHub Actions может быть
+# недоступен из-за лимитов, а красный крест на каждом коммите не нужен.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
