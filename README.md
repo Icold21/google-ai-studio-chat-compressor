@@ -4,7 +4,7 @@
 
 When Gemini's context window fills up, the chat has to be moved to a new session. Copying megabytes of verbose answers by hand makes no sense: in a continuous conversation, the user's requests already carry a compressed summary of the previous answers. This tool extracts that chain, optionally condenses every model response with a local LLM through [Ollama](https://ollama.com/), and produces a compact, readable archive.
 
-![GUI](docs/screenshot-gui.png)
+![GUI](docs/screenshot-gui-en.png)
 
 - **Fast:** the standard mode builds an archive in seconds and needs no external models.
 - **Deep:** the extended mode turns every response into a four-layer meta-summary (thinking trajectory, facts, quotes, intent).
@@ -86,7 +86,7 @@ What the window offers:
 Settings are remembered between launches.
 
 <p align="center">
-  <img src="docs/screenshot-dark.png" alt="Dark theme" width="820">
+  <img src="docs/screenshot-dark-en.png" alt="Dark theme" width="820">
 </p>
 
 ## Command line
@@ -157,7 +157,7 @@ If a turn does not fit into the context, it is trimmed with both the head and th
 - correct Cyrillic, long-line wrapping and page breaks;
 - built with ReportLab, no browser or LaTeX required.
 
-![PDF sample](docs/screenshot-pdf.png)
+![PDF sample](docs/screenshot-pdf-en.png)
 
 ### Markdown
 

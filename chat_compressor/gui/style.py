@@ -219,7 +219,7 @@ def stylesheet(dark: bool = False) -> str:
         padding: 6px;
     }}
     QCheckBox, QRadioButton {{
-        spacing: 8px;
+        spacing: 10px;
     }}
     QCheckBox::indicator {{
         width: 16px;
