@@ -36,12 +36,12 @@ def test_metadata(archive):
 
 
 def test_turns_and_attachments(archive):
-    # Вложения приходят отдельными чанками с тем же createTime — они должны
-    # склеиться с сообщением, а не превратиться в пустые реплики.
+    # Attachment chunks share createTime with the message — they must be merged
+    # into it instead of becoming empty turns.
     assert archive.turn_count == 3
     first = archive.turns[0]
-    assert first.attachments_label == "1 изображение"
-    assert archive.turns[2].attachments_label == "1 документ"
+    assert first.attachments_label == "1 image"
+    assert archive.turns[2].attachments_label == "1 document"
     assert archive.turns[2].user_text == ""
 
 
@@ -109,7 +109,12 @@ def test_timestamp_formats():
 
 
 def test_format_datetime():
+    from chat_compressor.i18n import set_language
+
     value = datetime(2026, 8, 6, 7, 10, 51)
-    assert format_datetime(value) == "06.08.2026 в 07:10:51"
+    assert format_datetime(value) == "06.08.2026 at 07:10:51"
     assert format_datetime(value, style="short") == "06.08.2026, 07:10:51"
     assert format_datetime(None) == "—"
+
+    set_language("ru")
+    assert format_datetime(value) == "06.08.2026 в 07:10:51"

@@ -1,4 +1,4 @@
-"""Экспортёры архива."""
+"""Archive exporters."""
 
 from .markdown import MarkdownExporter
 from .pdf import PdfExporter

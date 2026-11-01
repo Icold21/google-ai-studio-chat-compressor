@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "google-ai-studio-chat-compressor"
 version = "1.0.0"
-description = "Сжимает длинные чаты Google AI Studio в компактный PDF/Markdown-архив, сохраняя смысл диалога"
+description = "Compress long Google AI Studio conversations into compact PDF or Markdown archives while keeping the meaning of the dialogue"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -22,6 +22,7 @@ dependencies = ["reportlab>=4.0"]
 [project.optional-dependencies]
 gui = ["PyQt6>=6.5"]
 progress = ["tqdm>=4.66"]
+build = ["pyinstaller>=6.10"]
 dev = ["pytest>=8.0"]
 
 [project.scripts]
@@ -36,7 +37,7 @@ Issues = "https://github.com/Icold21/google-ai-studio-chat-compressor/issues"
 include = ["chat_compressor*"]
 
 [tool.setuptools.package-data]
-chat_compressor = ["gui/assets/*.svg"]
+chat_compressor = ["gui/assets/*.svg", "gui/assets/*.ico"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

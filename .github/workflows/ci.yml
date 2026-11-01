@@ -1,7 +1,7 @@
 name: CI
 
-# Запускается вручную: на бесплатном тарифе GitHub Actions может быть
-# недоступен из-за лимитов, а красный крест на каждом коммите не нужен.
+# Manual trigger: GitHub Actions may be unavailable on the free plan because
+# of billing limits, and a red cross on every commit is not useful.
 on:
   workflow_dispatch:
 
@@ -30,3 +30,33 @@ jobs:
 
       - name: Run tests
         run: pytest -q
+
+  build-windows:
+    # Собирает приложение и установщик; артефакт — готовый Setup.exe.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[build]"
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build app and installer
+        run: python build_installer.py
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-compressor-windows
+          path: |
+            dist/ChatCompressor.exe
+            dist/ChatCompressor-Setup-*.exe

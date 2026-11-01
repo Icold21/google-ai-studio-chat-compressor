@@ -1,8 +1,9 @@
-"""Сборка PDF-архива на ReportLab.
+"""PDF archive builder based on ReportLab.
 
-Стилистика повторяет Google-палитру: синие блоки пользователя, зелёные карточки
-мета-анализа, голубой финальный раздел. Все имена и подписи приходят из
-:class:`LayoutOptions`, поэтому в коде нет ничего личного.
+The palette follows Google's visual language: blue blocks for the user, green
+cards for the meta-analysis, a light-blue final section. All names and captions
+come from :class:`LayoutOptions` and the active language, so nothing personal is
+hard-coded.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from reportlab.platypus import (
 )
 
 from ..errors import BuildCancelled
+from ..i18n import t
 from ..models import ChatArchive, LayoutOptions, Turn
 from ..parser import format_datetime
 from .common import escape_xml, iter_paragraph_lines, safe_text
@@ -69,7 +71,7 @@ _FONT_CANDIDATES = (
 
 
 def register_cyrillic_font() -> str:
-    """Регистрирует шрифт с кириллицей и возвращает его имя."""
+    """Register a font with Cyrillic support and return its name."""
     if FONT_NAME in pdfmetrics.getRegisteredFontNames():
         return FONT_NAME
     for candidate in _FONT_CANDIDATES:
@@ -77,15 +79,15 @@ def register_cyrillic_font() -> str:
             try:
                 pdfmetrics.registerFont(TTFont(FONT_NAME, candidate))
                 return FONT_NAME
-            except Exception:  # noqa: BLE001 - пробуем следующий шрифт
+            except Exception:  # noqa: BLE001 - try the next font
                 continue
     return "Helvetica"
 
 
 class NumberedCanvas:
-    """Подменяет базовый canvas, добавляя нумерацию страниц и колонтитул."""
+    """Canvas wrapper that adds page numbers and a footer."""
 
-    def __new__(cls, *args, **kwargs):  # pragma: no cover - тонкая обёртка
+    def __new__(cls, *args, **kwargs):  # pragma: no cover - thin wrapper
         from reportlab.pdfgen import canvas as _canvas
 
         footer_text = kwargs.pop("footer_text", "")
@@ -96,7 +98,7 @@ class NumberedCanvas:
                 super().__init__(*canvas_args, **canvas_kwargs)
                 self._saved_page_states: list[dict] = []
 
-            def showPage(self):  # noqa: N802 - API ReportLab
+            def showPage(self):  # noqa: N802 - ReportLab API
                 self._saved_page_states.append(dict(self.__dict__))
                 self._startPage()
 
@@ -117,7 +119,9 @@ class NumberedCanvas:
                 self.line(MARGIN, 32, PAGE_WIDTH - MARGIN, 32)
                 self.drawString(MARGIN, 20, safe_text(footer_text))
                 self.drawRightString(
-                    PAGE_WIDTH - MARGIN, 20, f"Страница {self._pageNumber} из {total}"
+                    PAGE_WIDTH - MARGIN,
+                    20,
+                    t("Page {page} of {total}", page=self._pageNumber, total=total),
                 )
                 self.restoreState()
 
@@ -129,7 +133,7 @@ class PdfExporter:
         self.layout = layout
         self.font = register_cyrillic_font()
 
-    # -- стили --------------------------------------------------------------
+    # -- styles -------------------------------------------------------------
 
     def _styles(self) -> dict[str, ParagraphStyle]:
         f = self.font
@@ -157,7 +161,11 @@ class PdfExporter:
                 "GascMetaValue", fontName=f, fontSize=8.5, leading=11, textColor=TEXT
             ),
             "guide": ParagraphStyle(
-                "GascGuide", fontName=f, fontSize=8, leading=11.5, textColor=colors.HexColor("#3C4043")
+                "GascGuide",
+                fontName=f,
+                fontSize=8,
+                leading=11.5,
+                textColor=colors.HexColor("#3C4043"),
             ),
             "user_header": ParagraphStyle(
                 "GascUserHeader",
@@ -247,41 +255,52 @@ class PdfExporter:
             ),
         }
 
-    # -- вспомогательные блоки ---------------------------------------------
+    # -- building blocks ----------------------------------------------------
 
     def _meta_table(self, archive: ChatArchive, styles: dict) -> Table:
         label, value = styles["meta_label"], styles["meta_value"]
-        analyst_label = self.layout.analyst_label or "—"
+        analyst_label = self.layout.analyst_label or t("local model")
         rows = [
             [
-                Paragraph("<b>Участники:</b>", label),
+                Paragraph(f"<b>{t('Participants:')}</b>", label),
                 Paragraph(
-                    escape_xml(f"{self.layout.user_name} & {self.layout.assistant_name}"), value
+                    escape_xml(f"{self.layout.user_name} & {self.layout.assistant_name}"),
+                    value,
                 ),
-                Paragraph("<b>Модель диалога:</b>", label),
+                Paragraph(f"<b>{t('Dialogue model:')}</b>", label),
                 Paragraph(escape_xml(archive.model), value),
             ],
             [
-                Paragraph("<b>Первое сообщение:</b>", label),
+                Paragraph(f"<b>{t('First message:')}</b>", label),
                 Paragraph(format_datetime(archive.start_time), value),
                 Paragraph(
-                    "<b>Аналитик:</b>" if self.layout.is_extended else "<b>Режим:</b>", label
+                    f"<b>{t('Analyst:') if self.layout.is_extended else t('Mode:')}</b>",
+                    label,
                 ),
                 Paragraph(
-                    escape_xml(analyst_label if self.layout.is_extended else "Стандартный"),
+                    escape_xml(
+                        analyst_label
+                        if self.layout.is_extended
+                        else t("Standard")
+                    ),
                     value,
                 ),
             ],
             [
-                Paragraph("<b>Последнее сообщение:</b>", label),
+                Paragraph(f"<b>{t('Last message:')}</b>", label),
                 Paragraph(format_datetime(archive.end_time), value),
-                Paragraph("<b>Всего реплик:</b>", label),
+                Paragraph(f"<b>{t('Total turns:')}</b>", label),
                 Paragraph(str(archive.turn_count), value),
             ],
         ]
         table = Table(
             rows,
-            colWidths=[CONTENT_WIDTH * 0.18, CONTENT_WIDTH * 0.32, CONTENT_WIDTH * 0.18, CONTENT_WIDTH * 0.32],
+            colWidths=[
+                CONTENT_WIDTH * 0.18,
+                CONTENT_WIDTH * 0.32,
+                CONTENT_WIDTH * 0.18,
+                CONTENT_WIDTH * 0.32,
+            ],
         )
         table.setStyle(
             TableStyle(
@@ -300,29 +319,39 @@ class PdfExporter:
         return table
 
     def _guide_table(self, styles: dict) -> Table:
+        user = escape_xml(self.layout.user_name)
         if self.layout.is_extended:
-            analyst = escape_xml(self.layout.analyst_label or "локальная модель")
-            description = (
-                f"• <b>Синие блоки [ {escape_xml(self.layout.user_name.upper())} ]:</b> "
-                "исходные сообщения пользователя с точной датой и временем.<br/>"
-                f"• <b>Зелёные блоки [ RESPONSE_SUMMARY • {analyst} ]:</b> "
-                "объективный мета-анализ: ход мысли (thinking), факты, цитаты и намерение модели. "
-                "Сгенерировано локальной моделью в роли независимого наблюдателя.<br/>"
-                "• <b>Финальный раздел:</b> последние реплики в исходном виде, включая сырой thinking."
-            )
+            analyst = escape_xml(self.layout.analyst_label or t("local model"))
+            bullets = [
+                t(
+                    "• Blue blocks [{user}]: original user messages with exact date and time.",
+                    user=user,
+                ),
+                t(
+                    "• Green blocks [RESPONSE_SUMMARY • {analyst}]: objective meta-analysis — "
+                    "thinking trajectory, facts, quotes and the model's intent. "
+                    "Generated by a local model acting as an independent observer.",
+                    analyst=analyst,
+                ),
+                t("• Final section: the last turns rendered verbatim, including raw thinking."),
+            ]
         else:
-            description = (
-                f"• <b>Синие блоки [ {escape_xml(self.layout.user_name.upper())} ]:</b> "
-                "исходные сообщения пользователя с точной датой и временем.<br/>"
-                "• <b>Серые блоки [RESPONSE]:</b> заглушки вместо ответов модели — "
-                "смысловой сигнал сохранён в цепочке запросов.<br/>"
-                "• <b>Финальный раздел:</b> последние реплики в исходном виде, включая сырой thinking."
-            )
+            bullets = [
+                t(
+                    "• Blue blocks [{user}]: original user messages with exact date and time.",
+                    user=user,
+                ),
+                t(
+                    "• Grey blocks [RESPONSE]: placeholders instead of the model's responses — "
+                    "the meaning is carried by the chain of user requests."
+                ),
+                t("• Final section: the last turns rendered verbatim, including raw thinking."),
+            ]
 
         table = Table(
             [
-                [Paragraph("<b>СТРУКТУРА АРХИВА:</b>", styles["meta_label"])],
-                [Paragraph(description, styles["guide"])],
+                [Paragraph(f"<b>{t('ARCHIVE STRUCTURE:')}</b>", styles["meta_label"])],
+                [Paragraph("<br/>".join(bullets), styles["guide"])],
             ],
             colWidths=[CONTENT_WIDTH],
         )
@@ -341,11 +370,21 @@ class PdfExporter:
         return table
 
     def _system_instruction_box(self, text: str, styles: dict) -> Table:
-        # Разбиваем длинную инструкцию на строки таблицы: так она переносится
-        # между страницами и не роняет LayoutError.
+        # Split a long instruction across table rows so it can break between
+        # pages and never triggers LayoutError on a single huge cell.
         chunks = [text[i : i + 1200] for i in range(0, len(text), 1200)] or [""]
-        data = [[Paragraph("<b>Системная инструкция / личность ассистента:</b>", styles["meta_label"])]]
-        data.extend([[Paragraph(escape_xml(chunk).replace("\n", "<br/>"), styles["guide"])] for chunk in chunks])
+        data = [
+            [
+                Paragraph(
+                    f"<b>{t('System instruction / assistant persona:')}</b>",
+                    styles["meta_label"],
+                )
+            ]
+        ]
+        data.extend(
+            [[Paragraph(escape_xml(chunk).replace("\n", "<br/>"), styles["guide"])]]
+            for chunk in chunks
+        )
         table = Table(data, colWidths=[CONTENT_WIDTH])
         table.setStyle(
             TableStyle(
@@ -368,7 +407,7 @@ class PdfExporter:
             else:
                 story.append(Spacer(1, 2))
 
-    # -- сборка -------------------------------------------------------------
+    # -- assembly -----------------------------------------------------------
 
     def export(
         self,
@@ -394,7 +433,7 @@ class PdfExporter:
             bottomMargin=48,
             title=self.layout.title,
             author=self.layout.user_name,
-            subject="Архив диалога с языковой моделью",
+            subject=t("Archive of a dialogue with a language model"),
         )
 
         story: list = []
@@ -438,7 +477,10 @@ class PdfExporter:
 
         make_canvas = functools.partial(
             NumberedCanvas,
-            footer_text=f"{self.layout.title} • {self.layout.user_name} & {self.layout.assistant_name}",
+            footer_text=(
+                f"{self.layout.title} • "
+                f"{self.layout.user_name} & {self.layout.assistant_name}"
+            ),
             font_name=self.font,
         )
         doc.build(story, canvasmaker=make_canvas)
@@ -459,8 +501,8 @@ class PdfExporter:
 
         story.append(
             Paragraph(
-                f"<b>[ {escape_xml(self.layout.user_name.upper())} ]</b>"
-                f" &nbsp;•&nbsp; Сообщение #{number}{stamp}",
+                f"<b>[ {escape_xml(self.layout.user_name)} ]</b>"
+                f" &nbsp;•&nbsp; {t('Message #{number}', number=number)}{stamp}",
                 styles["user_header"],
             )
         )
@@ -469,13 +511,13 @@ class PdfExporter:
             self._text_lines(turn.user_text, styles["user_body"], story)
         else:
             story.append(
-                Paragraph("(сообщение без текста / медиавложение)", styles["placeholder"])
+                Paragraph(t("(message without text / media attachment)"), styles["placeholder"])
             )
 
         if turn.attachments_label:
             story.append(
                 Paragraph(
-                    f"<i>Вложения: {escape_xml(turn.attachments_label)}</i>",
+                    f"<i>{t('Attachments: {list}', list=escape_xml(turn.attachments_label))}</i>",
                     styles["placeholder"],
                 )
             )
@@ -491,30 +533,33 @@ class PdfExporter:
 
         if not self.layout.is_extended:
             story.append(
-                Paragraph(
-                    f"<b>Model:</b> [RESPONSE]{model_stamp}",
-                    styles["placeholder"],
-                )
+                Paragraph(f"<b>{t('Model: [RESPONSE]')}</b>{model_stamp}", styles["placeholder"])
             )
             if turn.error:
                 story.append(
-                    Paragraph(f"<i>(Ошибка генерации: {escape_xml(turn.error)})</i>", styles["placeholder"])
+                    Paragraph(
+                        f"<i>{t('(generation error: {error})', error=escape_xml(turn.error))}</i>",
+                        styles["placeholder"],
+                    )
                 )
             story.append(Spacer(1, 4))
             story.append(HRFlowable(width="100%", thickness=0.4, color=BORDER, spaceAfter=8))
             return
 
-        analyst = self.layout.analyst_label or "локальная модель"
-        story.append(HRFlowable(width="100%", thickness=1.5, color=GREEN, spaceAfter=3, spaceBefore=2))
+        analyst = self.layout.analyst_label or t("local model")
+        story.append(
+            HRFlowable(width="100%", thickness=1.5, color=GREEN, spaceAfter=3, spaceBefore=2)
+        )
         story.append(
             Paragraph(
-                f"<b>[ RESPONSE_SUMMARY • {escape_xml(analyst)} ]</b>{model_stamp}",
+                f"<b>{t('[ RESPONSE_SUMMARY • {analyst} ]', analyst=escape_xml(analyst))}</b>"
+                f"{model_stamp}",
                 styles["summary_header"],
             )
         )
         story.append(
             Paragraph(
-                "<i>Мета-анализ скрытых мотивов, хода мысли (thinking) и сути ответа</i>",
+                f"<i>{t('Meta-analysis of hidden motives, thinking trajectory and the essence of the response')}</i>",
                 styles["summary_desc"],
             )
         )
@@ -524,24 +569,33 @@ class PdfExporter:
             self._text_lines(summary, styles["summary_body"], story)
         elif turn.error:
             story.append(
-                Paragraph(f"<i>(Ошибка генерации: {escape_xml(turn.error)})</i>", styles["placeholder"])
+                Paragraph(
+                    f"<i>{t('(generation error: {error})', error=escape_xml(turn.error))}</i>",
+                    styles["placeholder"],
+                )
             )
         else:
             story.append(
-                Paragraph("<i>(саммари для этой реплики не сформировано)</i>", styles["placeholder"])
+                Paragraph(
+                    f"<i>{t('(no summary was generated for this turn)')}</i>",
+                    styles["placeholder"],
+                )
             )
 
         story.append(Spacer(1, 4))
         story.append(HRFlowable(width="100%", thickness=0.4, color=BORDER, spaceAfter=8))
 
     def _append_finale_header(self, story: list, styles: dict) -> None:
+        finale_title = t("THE ASSISTANT'S MESSAGE TO ITSELF")
+        finale_hint = t(
+            "Final turns in their original, unedited form (request, thinking, response)"
+        )
         box = Table(
             [
                 [
                     Paragraph(
-                        "<b>ПОСЛАНИЕ АССИСТЕНТА САМОМУ СЕБЕ</b><br/>"
-                        "<font size=8 color='#5F6368'>Финальные реплики диалога в исходном "
-                        "неотредактированном виде (запрос, thinking, ответ)</font>",
+                        f"<b>{finale_title}</b><br/>"
+                        f"<font size=8 color='#5F6368'>{finale_hint}</font>",
                         styles["finale_title"],
                     )
                 ]
@@ -568,7 +622,7 @@ class PdfExporter:
         )
         story.append(
             Paragraph(
-                f"<b>Финальный запрос #{number} ({escape_xml(self.layout.user_name)}):</b>",
+                f"<b>{t('Final request #{number} ({user}):', number=number, user=escape_xml(self.layout.user_name))}</b>",
                 styles["finale_label"],
             )
         )
@@ -576,29 +630,29 @@ class PdfExporter:
             self._text_lines(turn.user_text, styles["user_body"], story)
         else:
             story.append(
-                Paragraph("(сообщение без текста / медиавложение)", styles["placeholder"])
+                Paragraph(t("(message without text / media attachment)"), styles["placeholder"])
             )
         if turn.attachments_label:
             story.append(
                 Paragraph(
-                    f"<i>Вложения: {escape_xml(turn.attachments_label)}</i>",
+                    f"<i>{t('Attachments: {list}', list=escape_xml(turn.attachments_label))}</i>",
                     styles["placeholder"],
                 )
             )
 
         story.append(Spacer(1, 4))
         story.append(
-            Paragraph("<b>Цепочка мыслей / thinking:</b>", styles["finale_label"])
+            Paragraph(f"<b>{t('Thinking / chain of thought:')}</b>", styles["finale_label"])
         )
         if turn.model_thinking.strip():
             self._text_lines(turn.model_thinking, styles["finale_thought"], story)
         else:
-            story.append(Paragraph("(ход мысли не зафиксирован)", styles["placeholder"]))
+            story.append(Paragraph(t("(thinking was not recorded)"), styles["placeholder"]))
 
         story.append(Spacer(1, 4))
-        story.append(Paragraph("<b>Итоговый ответ:</b>", styles["finale_label"]))
+        story.append(Paragraph(f"<b>{t('Final response:')}</b>", styles["finale_label"]))
         if turn.model_text.strip():
             self._text_lines(turn.model_text, styles["user_body"], story)
         else:
-            story.append(Paragraph("(ответ отсутствует)", styles["placeholder"]))
+            story.append(Paragraph(t("(no response)"), styles["placeholder"]))
         story.append(Spacer(1, 8))

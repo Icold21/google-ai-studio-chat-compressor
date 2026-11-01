@@ -1,4 +1,4 @@
-"""Общие помощники экспортёров."""
+"""Shared helpers for the exporters."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
 def escape_xml(text: str) -> str:
-    """Экранирует текст для ReportLab ``Paragraph``."""
+    """Escape text for a ReportLab ``Paragraph``."""
     if not text:
         return ""
     cleaned = _CONTROL_CHARS.sub("", text.replace("\r\n", "\n").replace("\r", "\n"))
@@ -21,12 +21,12 @@ def escape_xml(text: str) -> str:
 
 
 def safe_text(text: str) -> str:
-    """Убирает управляющие символы для canvas.drawString."""
+    """Strip control characters for ``canvas.drawString``."""
     return _CONTROL_CHARS.sub("", text.replace("\t", "    "))
 
 
 def iter_paragraph_lines(text: str):
-    """Разбивает текст на строки, сохраняя пустые строки как разделители."""
+    """Yield text lines, keeping blank lines as paragraph separators."""
     normalized = (text or "").replace("\r\n", "\n").replace("\r", "\n")
     for line in normalized.split("\n"):
         yield line.replace("\t", "    ").rstrip()

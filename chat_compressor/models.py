@@ -1,7 +1,6 @@
-"""Модели данных утилиты.
+"""Domain models shared by the parser, the pipeline and the exporters.
 
-Здесь описаны структуры, которыми обмениваются парсер, пайплайн
-суммаризации и экспортёры. Никакой логики работы с файлами — только данные.
+Only data and small derived helpers live here — no file-system access.
 """
 
 from __future__ import annotations
@@ -10,35 +9,19 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from .i18n import attachment_phrase
+
 # ---------------------------------------------------------------------------
-# Вложения
+# Attachments
 # ---------------------------------------------------------------------------
-
-_ATTACHMENT_TITLES = {
-    "image": ("изображение", "изображения", "изображений"),
-    "document": ("документ", "документа", "документов"),
-    "audio": ("аудиофайл", "аудиофайла", "аудиофайлов"),
-    "video": ("видео", "видео", "видео"),
-    "file": ("файл", "файла", "файлов"),
-}
-
-
-def plural_ru(count: int, forms: tuple[str, str, str]) -> str:
-    """Русская форма слова для числа: 1 изображение, 2 изображения, 5 изображений."""
-    count = abs(count)
-    if count % 10 == 1 and count % 100 != 11:
-        return forms[0]
-    if 2 <= count % 10 <= 4 and not 12 <= count % 100 <= 14:
-        return forms[1]
-    return forms[2]
 
 
 @dataclass(slots=True)
 class Attachment:
-    """Вложение сообщения (изображение, документ и т.п.).
+    """A media attachment of a message.
 
-    Содержимое вложений Google AI Studio хранит на Диске — в JSON остаются
-    только идентификаторы, поэтому в архив попадает лишь факт вложения.
+    Google AI Studio keeps the actual files on Drive, so the JSON only carries
+    identifiers. The archive records the fact and the type of an attachment.
     """
 
     kind: str = "file"
@@ -47,31 +30,27 @@ class Attachment:
 
     @property
     def label(self) -> str:
-        return _ATTACHMENT_TITLES.get(self.kind, _ATTACHMENT_TITLES["file"])[2]
+        return attachment_phrase(self.kind, 1)
 
 
 def describe_attachments(attachments: list[Attachment]) -> str:
-    """Короткая подпись вида «1 документ, 2 изображения»."""
+    """Short human-readable summary such as "1 document, 2 images"."""
     if not attachments:
         return ""
     counts: dict[str, int] = {}
     for item in attachments:
         counts[item.kind] = counts.get(item.kind, 0) + 1
-    parts = []
-    for kind, count in counts.items():
-        forms = _ATTACHMENT_TITLES.get(kind, _ATTACHMENT_TITLES["file"])
-        parts.append(f"{count} {plural_ru(count, forms)}")
-    return ", ".join(parts)
+    return ", ".join(attachment_phrase(kind, count) for kind, count in counts.items())
 
 
 # ---------------------------------------------------------------------------
-# Реплики и архив
+# Turns and archive
 # ---------------------------------------------------------------------------
 
 
 @dataclass(slots=True)
 class Turn:
-    """Одна диалоговая пара: сообщение пользователя и ответ модели."""
+    """One dialogue pair: the user's message and the model's response."""
 
     user_text: str = ""
     user_time: datetime | None = None
@@ -100,7 +79,7 @@ class Turn:
 
 @dataclass(slots=True)
 class TokenStats:
-    """Статистика токенов — те же цифры, что показывает интерфейс AI Studio."""
+    """Token counters — the same numbers the AI Studio UI shows."""
 
     input_tokens: int = 0
     output_tokens: int = 0
@@ -113,11 +92,11 @@ class TokenStats:
 
 @dataclass(slots=True)
 class ChatArchive:
-    """Разобранный чат целиком."""
+    """A fully parsed conversation."""
 
     turns: list[Turn]
     model: str = "Gemini (Google AI Studio)"
-    title: str = "Архив общения"
+    title: str = "Conversation archive"
     system_instruction: str | None = None
     generation: dict[str, str] = field(default_factory=dict)
     start_time: datetime | None = None
@@ -131,7 +110,7 @@ class ChatArchive:
         return len(self.turns)
 
     def split_finale(self, count: int) -> tuple[list[Turn], list[Turn]]:
-        """Делит реплики на основную часть и финальный блок из ``count`` реплик."""
+        """Split turns into the main part and the trailing ``count`` turns."""
         if count <= 0:
             return list(self.turns), []
         if count >= len(self.turns):
@@ -140,17 +119,17 @@ class ChatArchive:
 
 
 # ---------------------------------------------------------------------------
-# Настройки сборки
+# Build settings
 # ---------------------------------------------------------------------------
 
 
 @dataclass(slots=True)
 class LayoutOptions:
-    """Параметры оформления архива."""
+    """Visual and textual parameters of the archive."""
 
-    user_name: str = "Пользователь"
-    assistant_name: str = "Ассистент"
-    title: str = "Архив общения"
+    user_name: str = "User"
+    assistant_name: str = "Assistant"
+    title: str = "Conversation archive"
     subtitle: str = ""
     analyst_label: str = ""
     mode: str = "standard"  # "standard" | "extended"
@@ -162,7 +141,7 @@ class LayoutOptions:
 
 @dataclass(slots=True)
 class OllamaConfig:
-    """Параметры локальной модели-аналитика."""
+    """Settings of the local analyst model."""
 
     url: str = "http://localhost:11434"
     model: str = "qwen3.5:4b"
@@ -177,14 +156,14 @@ class OllamaConfig:
 
     @property
     def analyst_label(self) -> str:
-        """Человекочитаемая подпись аналитика для шапки архива."""
+        """Human-readable analyst signature for the archive header."""
         ctx = self.num_ctx // 1024
         return f"{self.model} • {ctx}k context"
 
 
 @dataclass(slots=True)
 class BuildResult:
-    """Итог сборки архива."""
+    """Outcome of a build run."""
 
     archive: ChatArchive
     outputs: list[Path] = field(default_factory=list)

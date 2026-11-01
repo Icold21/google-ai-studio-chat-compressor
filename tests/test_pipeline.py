@@ -17,13 +17,14 @@ def test_standard_build_produces_both_formats(tmp_path):
         output_path=tmp_path / "archive.pdf",
         formats=("pdf", "md"),
         layout=LayoutOptions(
-            user_name="Тестовый Пользователь",
-            assistant_name="Тестовый Ассистент",
-            title="Тестовый архив",
+            user_name="Test User",
+            assistant_name="Test Assistant",
+            title="Test archive",
             mode="standard",
         ),
         finale_turns=1,
         use_cache=False,
+        language="en",
     )
     reporter = ProgressReporter(
         on_log=messages.append,
@@ -36,8 +37,31 @@ def test_standard_build_produces_both_formats(tmp_path):
     assert all(path.exists() for path in result.outputs)
     assert result.archive.turn_count == 3
     assert progress[-1] == 100
-    assert any("Найдено реплик" in message for message in messages)
+    assert any("Found 3 turns" in message for message in messages)
 
     markdown = (tmp_path / "archive.md").read_text(encoding="utf-8")
-    assert "Тестовый архив" in markdown
+    assert "Test archive" in markdown
     assert "[Total turns]: 3" in markdown
+
+
+def test_build_in_russian(tmp_path):
+    config = BuildConfig(
+        input_path=FIXTURE,
+        output_path=tmp_path / "archive.md",
+        formats=("md",),
+        layout=LayoutOptions(
+            user_name="Тестовый Пользователь",
+            assistant_name="Тестовый Ассистент",
+            title="Тестовый архив",
+            mode="standard",
+        ),
+        finale_turns=0,
+        use_cache=False,
+        language="ru",
+    )
+    result = ChatCompressorPipeline(config).run()
+
+    markdown = result.outputs[0].read_text(encoding="utf-8")
+    assert "[Participants]: Тестовый Пользователь & Тестовый Ассистент" in markdown
+    assert "Структура архива" in markdown
+    assert "заглушка вместо многословного ответа" in markdown

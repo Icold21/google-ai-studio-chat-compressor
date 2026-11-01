@@ -1,6 +1,6 @@
-"""Разбор JSON-файла чата Google AI Studio.
+"""Parse a chat JSON file downloaded from Google AI Studio.
 
-Файл, который Google AI Studio кладёт на Google Диск, устроен так::
+The file that Google AI Studio stores on Google Drive looks like this::
 
     {
       "runSettings": {...},
@@ -8,12 +8,12 @@
       "chunkedPrompt": {"chunks": [ {...}, {...} ]}
     }
 
-Каждый чанк — это либо сообщение пользователя, либо ответ модели, либо её
-«ход мысли» (``isThought: true``). Вложения лежат отдельными чанками с теми же
-``createTime``, поэтому при разборе они склеиваются с соседним сообщением.
+Every chunk is either a user message, a model response, or a reasoning block
+(``isThought: true``). Attachments come as separate chunks sharing the same
+``createTime``, so they are merged into the neighbouring message.
 
-Парсер ничего не выдумывает: текстом считается поле ``text`` (это канонический
-текст чанка), а ``parts`` используется только как резервный источник.
+The canonical text of a chunk is its ``text`` field; ``parts`` is only used as
+a fallback. This keeps the archive byte-for-byte faithful to the source.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+from .i18n import DATE_LONG, DATE_SHORT, get_language, t
 from .models import (
     Attachment,
     ChatArchive,
@@ -35,11 +36,11 @@ TITLE_MAX_LENGTH = 120
 
 
 class ChatParseError(ValueError):
-    """Не удалось разобрать файл чата."""
+    """The chat file could not be parsed."""
 
 
 # ---------------------------------------------------------------------------
-# Даты
+# Timestamps
 # ---------------------------------------------------------------------------
 
 _DATE_FORMATS = (
@@ -51,17 +52,17 @@ _DATE_FORMATS = (
 
 
 def parse_timestamp(value: Any, *, to_local: bool = True) -> datetime | None:
-    """Приводит любую метку времени AI Studio к ``datetime``.
+    """Normalise any AI Studio timestamp to a ``datetime``.
 
-    В JSON время хранится в UTC (суффикс ``Z``). По умолчанию переводим его в
-    локальный часовой пояс — так архив показывает привычное пользователю время.
+    The JSON stores UTC (the ``Z`` suffix). By default the value is converted to
+    the local time zone, which is what the user sees in the AI Studio UI.
     """
     if value is None or value == "":
         return None
 
     if isinstance(value, (int, float)):
         seconds = float(value)
-        if seconds > 1e11:  # миллисекунды
+        if seconds > 1e11:  # milliseconds
             seconds /= 1000.0
         try:
             return datetime.fromtimestamp(seconds)
@@ -90,15 +91,14 @@ def parse_timestamp(value: Any, *, to_local: bool = True) -> datetime | None:
                 continue
 
     if parsed is None:
-        # Числовая строка с таймстампом.
+        # Numeric string holding a Unix timestamp.
         try:
             return parse_timestamp(float(raw), to_local=to_local)
         except ValueError:
             return None
 
     if parsed.tzinfo is not None:
-        # Приводим всё к «наивному» локальному (или UTC) времени: так метки
-        # из разных чанков корректно сравниваются между собой.
+        # Keep everything naive so timestamps from different chunks compare.
         if to_local:
             parsed = parsed.astimezone().replace(tzinfo=None)
         else:
@@ -107,16 +107,15 @@ def parse_timestamp(value: Any, *, to_local: bool = True) -> datetime | None:
 
 
 def format_datetime(value: datetime | None, *, style: str = "long") -> str:
-    """Форматирует дату для шапки (``long``) или тела архива (``short``)."""
+    """Format a date for the header (``long``) or the body (``short``)."""
     if value is None:
         return "—"
-    if style == "short":
-        return value.strftime("%d.%m.%Y, %H:%M:%S")
-    return value.strftime("%d.%m.%Y в %H:%M:%S")
+    template = DATE_SHORT if style == "short" else DATE_LONG
+    return value.strftime(template.get(get_language(), DATE_LONG["en"]))
 
 
 # ---------------------------------------------------------------------------
-# Роли и вложения
+# Roles and attachments
 # ---------------------------------------------------------------------------
 
 _ATTACHMENT_KINDS = {
@@ -131,7 +130,7 @@ _ATTACHMENT_KINDS = {
 
 
 def detect_role(chunk: Any) -> str:
-    """Определяет роль чанка: ``user`` или ``model``."""
+    """Return ``user`` or ``model`` for a chunk."""
     if not isinstance(chunk, dict):
         return "user"
 
@@ -182,7 +181,7 @@ def _extract_attachments(chunk: dict[str, Any]) -> list[Attachment]:
 
 
 def _join_parts(parts: Iterable[Any]) -> tuple[str, str]:
-    """Возвращает (thinking, answer) из списка ``parts``."""
+    """Return ``(thinking, answer)`` extracted from ``parts``."""
     thinking: list[str] = []
     answer: list[str] = []
     for part in parts:
@@ -202,7 +201,7 @@ def _join_parts(parts: Iterable[Any]) -> tuple[str, str]:
 
 
 def split_chunk_text(chunk: dict[str, Any]) -> tuple[str, str]:
-    """Делит чанк на (thinking, answer), не теряя исходный текст."""
+    """Split a chunk into ``(thinking, answer)`` without losing text."""
     raw_text = chunk.get("text")
     text = raw_text if isinstance(raw_text, str) else ""
     is_thought = bool(chunk.get("isThought"))
@@ -212,7 +211,7 @@ def split_chunk_text(chunk: dict[str, Any]) -> tuple[str, str]:
     if isinstance(parts, list) and parts:
         part_think, part_answer = _join_parts(parts)
 
-    # Смешанный чанк: внутри parts есть и мысли, и ответ.
+    # Mixed chunk: ``parts`` contains both reasoning and the answer.
     if part_think and part_answer and not is_thought:
         return part_think, part_answer
 
@@ -223,7 +222,7 @@ def split_chunk_text(chunk: dict[str, Any]) -> tuple[str, str]:
 
 
 # ---------------------------------------------------------------------------
-# Служебные чанки
+# Intermediate message model
 # ---------------------------------------------------------------------------
 
 
@@ -267,11 +266,11 @@ def _chunk_message(chunk: Any, *, to_local: bool) -> _Message:
 
 
 def _merge_messages(messages: list[_Message]) -> list[_Message]:
-    """Склеивает соседние чанки одного автора с одинаковым временем.
+    """Merge consecutive chunks of the same author with the same timestamp.
 
-    AI Studio разбивает одно сообщение на несколько чанков: текст отдельно,
-    изображения и документы — отдельно, но с общим ``createTime``. Без склейки
-    в архив попадают пустые «реплики»-вложения.
+    AI Studio splits one message into several chunks: text, images and documents
+    are separate chunks but share ``createTime``. Without merging, the archive
+    would contain empty "attachment-only" turns.
     """
     merged: list[_Message] = []
     for message in messages:
@@ -301,7 +300,7 @@ def _append_text(left: str, right: str, separator: str = "\n\n") -> str:
 
 
 # ---------------------------------------------------------------------------
-# Публичный API
+# Public API
 # ---------------------------------------------------------------------------
 
 
@@ -310,22 +309,26 @@ def _load_json(path: Path) -> Any:
         with path.open("r", encoding="utf-8", errors="strict") as handle:
             return json.load(handle)
     except FileNotFoundError as exc:
-        raise ChatParseError(f"Файл не найден: {path}") from exc
+        raise ChatParseError(t("File not found: {path}", path=path)) from exc
     except json.JSONDecodeError as exc:
         raise ChatParseError(
-            f"Файл не похож на JSON чата AI Studio: {exc.msg} (строка {exc.lineno})"
+            t(
+                "This does not look like a Google AI Studio chat JSON: {message} (line {line})",
+                message=exc.msg,
+                line=exc.lineno,
+            )
         ) from exc
     except UnicodeDecodeError as exc:
-        raise ChatParseError("Файл не в кодировке UTF-8.") from exc
+        raise ChatParseError(t("The file is not UTF-8 encoded.")) from exc
     except OSError as exc:
-        raise ChatParseError(f"Не удалось прочитать файл: {exc}") from exc
+        raise ChatParseError(t("Could not read the file: {error}", error=exc)) from exc
 
 
 def _extract_chunks(data: Any) -> list[Any]:
     if isinstance(data, list):
         return data
     if not isinstance(data, dict):
-        raise ChatParseError("Неизвестная структура файла чата.")
+        raise ChatParseError(t("Unknown chat file structure."))
 
     chunked = data.get("chunkedPrompt")
     if isinstance(chunked, dict):
@@ -339,7 +342,7 @@ def _extract_chunks(data: Any) -> list[Any]:
             return value
 
     raise ChatParseError(
-        "В файле нет списка сообщений (ожидался chunkedPrompt.chunks)."
+        t("The file has no message list (expected chunkedPrompt.chunks).")
     )
 
 
@@ -380,10 +383,10 @@ def _extract_generation(data: dict[str, Any]) -> dict[str, str]:
 
 def _clean_title(stem: str) -> str:
     title = stem.replace("_", " ").strip()
-    for suffix in (" archive", " archieve", " аrchive"):
+    for suffix in (" archive", " archieve"):
         if title.lower().endswith(suffix):
             title = title[: -len(suffix)].strip()
-    return title[:TITLE_MAX_LENGTH] or "Архив общения"
+    return title[:TITLE_MAX_LENGTH] or t("Conversation archive")
 
 
 def parse_chat(
@@ -392,7 +395,7 @@ def parse_chat(
     source_path: str | Path | None = None,
     to_local: bool = True,
 ) -> ChatArchive:
-    """Превращает распарсенный JSON в :class:`ChatArchive`."""
+    """Turn parsed JSON into a :class:`ChatArchive`."""
     path = Path(source_path) if source_path else None
     chunks = _extract_chunks(data)
 
@@ -434,7 +437,7 @@ def parse_chat(
     if current is not None:
         turns.append(current)
 
-    # Выбрасываем полностью пустые хвосты, но сохраняем вложения и ошибки.
+    # Drop completely empty tails, but keep attachments and errors.
     turns = [turn for turn in turns if not turn.is_empty]
 
     start_time = next((turn.user_time for turn in turns if turn.user_time), None)
@@ -452,7 +455,7 @@ def parse_chat(
     return ChatArchive(
         turns=turns,
         model=str(model),
-        title=_clean_title(path.stem) if path else "Архив общения",
+        title=_clean_title(path.stem) if path else t("Conversation archive"),
         system_instruction=_extract_text(root.get("systemInstruction")),
         generation=_extract_generation(root),
         start_time=start_time,
@@ -464,7 +467,7 @@ def parse_chat(
 
 
 def load_chat(path: str | Path, *, to_local: bool = True) -> ChatArchive:
-    """Читает и разбирает JSON-файл чата."""
+    """Read and parse a chat JSON file."""
     source = Path(path)
     data = _load_json(source)
     return parse_chat(data, source_path=source, to_local=to_local)

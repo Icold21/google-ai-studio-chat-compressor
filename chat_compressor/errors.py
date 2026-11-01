@@ -1,18 +1,20 @@
-"""Общие исключения утилиты."""
+"""Shared exceptions."""
 
 from __future__ import annotations
 
+from .i18n import t
+
 
 class CompressorError(RuntimeError):
-    """Базовая ошибка, которую имеет смысл показать пользователю."""
+    """Base error that is safe to show to the user."""
 
 
 class BlockedError(CompressorError):
-    """Действие заблокировано настройками (например, нет Ollama)."""
+    """An action is blocked by the current settings (e.g. Ollama is down)."""
 
 
 class BuildCancelled(CompressorError):
-    """Сборка прервана пользователем."""
+    """The build was interrupted by the user."""
 
-    def __init__(self, message: str = "Сборка отменена.") -> None:
-        super().__init__(message)
+    def __init__(self, message: str | None = None) -> None:
+        super().__init__(message or t("Build cancelled."))

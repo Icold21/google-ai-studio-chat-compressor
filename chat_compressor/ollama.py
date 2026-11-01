@@ -1,8 +1,8 @@
-"""Минимальный клиент Ollama на стандартной библиотеке.
+"""Minimal Ollama client built on the standard library.
 
-Никаких внешних зависимостей: только ``urllib``. Генерация идёт потоком
-(``stream: true``), поэтому кнопка «Остановить» в GUI срабатывает почти сразу,
-а не после того, как модель договорит абзац.
+No external dependencies: only ``urllib``. Generation is streamed
+(``stream: true``), so the GUI "Stop" button reacts within a fraction of a
+second instead of waiting for the model to finish a paragraph.
 """
 
 from __future__ import annotations
@@ -15,11 +15,12 @@ import urllib.request
 from typing import Any, Iterator
 
 from .errors import BuildCancelled, CompressorError
+from .i18n import t
 from .models import OllamaConfig
 
 
 class OllamaError(CompressorError):
-    """Ollama недоступна или вернула ошибку."""
+    """Ollama is unreachable or returned an error."""
 
 
 class OllamaClient:
@@ -27,7 +28,7 @@ class OllamaClient:
         self.config = config
         self.base_url = config.url.rstrip("/")
 
-    # -- служебные запросы --------------------------------------------------
+    # -- service requests ---------------------------------------------------
 
     def _open(self, path: str, payload: dict[str, Any] | None = None, *, timeout: float) -> Any:
         url = f"{self.base_url}{path}"
@@ -45,16 +46,23 @@ class OllamaClient:
             try:
                 body = exc.read().decode("utf-8", errors="replace")
                 detail = json.loads(body).get("error", body)
-            except Exception:  # noqa: BLE001 - тело ошибки не критично
+            except Exception:  # noqa: BLE001 - the error body is optional
                 pass
-            raise OllamaError(f"Ollama ответила ошибкой {exc.code}: {detail}".strip()) from exc
+            raise OllamaError(
+                t("Ollama responded with HTTP {code}: {detail}", code=exc.code, detail=detail).strip()
+            ) from exc
         except urllib.error.URLError as exc:
             raise OllamaError(
-                f"Нет соединения с Ollama по адресу {self.base_url}. "
-                "Проверьте, что сервер запущен (команда `ollama serve`)."
+                t(
+                    "No connection to Ollama at {url}. "
+                    "Make sure the server is running (`ollama serve`).",
+                    url=self.base_url,
+                )
             ) from exc
         except socket.timeout as exc:
-            raise OllamaError(f"Ollama не ответила за {timeout:.0f} секунд.") from exc
+            raise OllamaError(
+                t("Ollama did not respond within {timeout:.0f} seconds.", timeout=timeout)
+            ) from exc
 
     def is_available(self, timeout: float = 3.0) -> bool:
         try:
@@ -64,7 +72,7 @@ class OllamaClient:
             return False
 
     def list_models(self, timeout: float = 5.0) -> list[str]:
-        """Возвращает имена локально установленных моделей."""
+        """Return the names of locally installed models."""
         with self._open("/api/tags", timeout=timeout) as response:
             payload = json.loads(response.read().decode("utf-8"))
         models = payload.get("models") or []
@@ -75,7 +83,7 @@ class OllamaClient:
                 names.append(str(name))
         return sorted(names, key=str.lower)
 
-    # -- генерация ----------------------------------------------------------
+    # -- generation ---------------------------------------------------------
 
     def generate(
         self,
@@ -84,7 +92,7 @@ class OllamaClient:
         *,
         cancel: threading.Event | None = None,
     ) -> str:
-        """Один запрос к модели. Возвращает текст ответа."""
+        """Run a single request and return the response text."""
         options: dict[str, Any] = {
             "num_ctx": int(self.config.num_ctx),
             "temperature": float(self.config.temperature),
@@ -146,20 +154,25 @@ class OllamaClient:
 
         text = "".join(chunks).strip()
         if not text and thoughts:
-            # Некоторые модели (например, qwen3.5) при включённом thinking
-            # расходуют весь num_predict на рассуждения и оставляют ответ пустым.
+            # Some models (e.g. qwen3.5) spend the whole num_predict budget on
+            # reasoning and leave the response empty when thinking is enabled.
             raise OllamaError(
-                "Модель вернула только рассуждения (thinking) и пустой ответ. "
-                "Отключите thinking (по умолчанию он выключен) или увеличьте лимит ответа."
+                t(
+                    "The model returned only reasoning (thinking) and an empty response. "
+                    "Disable thinking (it is off by default) or increase the response limit."
+                )
             )
         if not text:
             raise OllamaError(
-                "Модель вернула пустой ответ. Проверьте, что она установлена: "
-                f"`ollama pull {self.config.model}`."
+                t(
+                    "The model returned an empty response. Make sure it is installed: "
+                    "`ollama pull {model}`.",
+                    model=self.config.model,
+                )
             )
         return text
 
 
 def iter_models(config: OllamaConfig) -> Iterator[str]:
-    """Удобный генератор для CLI (--list-models)."""
+    """Convenience generator for the CLI (--list-models)."""
     yield from OllamaClient(config).list_models()

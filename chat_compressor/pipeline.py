@@ -1,4 +1,4 @@
-"""Оркестрация сборки архива."""
+"""Build orchestration."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from typing import Callable
 from .cache import SummaryCache
 from .errors import BuildCancelled, CompressorError
 from .exporters import MarkdownExporter, PdfExporter
+from .i18n import set_language, t
 from .models import (
     BuildResult,
     ChatArchive,
@@ -37,6 +38,7 @@ class BuildConfig:
     cache_path: Path | None = None
     use_cache: bool = True
     to_local: bool = True
+    language: str = "en"
 
     @property
     def mode(self) -> str:
@@ -58,7 +60,7 @@ class BuildConfig:
 
 @dataclass(slots=True)
 class ProgressReporter:
-    """Колбэки для CLI и GUI. Все поля необязательны."""
+    """Callbacks for the CLI and the GUI. Every field is optional."""
 
     on_log: Callable[[str], None] | None = None
     on_progress: Callable[[float, str], None] | None = None
@@ -82,26 +84,31 @@ class ChatCompressorPipeline:
         self.config = config
         self.reporter = reporter or ProgressReporter()
 
-    # -- вспомогательные ----------------------------------------------------
+    # -- helpers ------------------------------------------------------------
 
     def _check_formats(self) -> tuple[str, ...]:
         formats = tuple(dict.fromkeys(f.lower() for f in self.config.formats))
         if not formats:
-            raise CompressorError("Не выбран ни один формат вывода.")
+            raise CompressorError(t("No output format selected."))
         unknown = [fmt for fmt in formats if fmt not in SUPPORTED_FORMATS]
         if unknown:
             raise CompressorError(
-                f"Неизвестный формат: {', '.join(unknown)}. Доступно: pdf, md."
+                t(
+                    "Unknown format: {formats}. Available: pdf, md.",
+                    formats=", ".join(unknown),
+                )
             )
         return formats
 
     def _prepare_ollama(self) -> OllamaClient:
         client = OllamaClient(self.config.ollama)
-        self.reporter.log(f"Проверяю Ollama: {self.config.ollama.url}")
+        self.reporter.log(t("Checking Ollama: {url}", url=self.config.ollama.url))
         if not client.is_available():
             raise OllamaError(
-                "Ollama недоступна. Запустите сервер (`ollama serve`) или включите "
-                "стандартный режим без локальной модели."
+                t(
+                    "Ollama is unavailable. Start the server (`ollama serve`) "
+                    "or switch to standard mode."
+                )
             )
         try:
             models = client.list_models()
@@ -109,41 +116,56 @@ class ChatCompressorPipeline:
             models = []
         if models and self.config.ollama.model not in models:
             raise OllamaError(
-                f"Модель «{self.config.ollama.model}» не найдена в Ollama. "
-                f"Установите её командой `ollama pull {self.config.ollama.model}`. "
-                f"Доступные модели: {', '.join(models)}."
+                t(
+                    "Model “{model}” was not found in Ollama. "
+                    "Install it with `ollama pull {model}`. Available models: {models}.",
+                    model=self.config.ollama.model,
+                    models=", ".join(models),
+                )
             )
         return client
 
-    # -- основной сценарий --------------------------------------------------
+    # -- main scenario ------------------------------------------------------
 
     def run(self) -> BuildResult:
+        set_language(self.config.language)
         started = time.perf_counter()
         formats = self._check_formats()
         config = self.config
 
-        self.reporter.progress(1, "Читаю файл чата…")
-        self.reporter.log(f"Читаю чат: {config.input_path}")
+        self.reporter.progress(1, t("Parsing…"))
+        self.reporter.log(t("Reading chat: {path}", path=config.input_path))
         archive = load_chat(config.input_path, to_local=config.to_local)
         if not archive.turns:
             raise ChatParseError(
-                "В файле не нашлось ни одной реплики. Проверьте, что это JSON из Google AI Studio."
+                t(
+                    "The file contains no turns. "
+                    "Make sure it is a Google AI Studio JSON export."
+                )
             )
 
         self.reporter.log(
-            f"Найдено реплик: {archive.turn_count} • "
-            f"токенов: {archive.stats.total_tokens:,} "
-            f"(вход {archive.stats.input_tokens:,} / выход {archive.stats.output_tokens:,})"
+            t(
+                "Found {turns} turns • tokens: {total:,} (input {input:,} / output {output:,})",
+                turns=archive.turn_count,
+                total=archive.stats.total_tokens,
+                input=archive.stats.input_tokens,
+                output=archive.stats.output_tokens,
+            )
         )
         self.reporter.log(
-            f"Период: {format_datetime(archive.start_time)} — {format_datetime(archive.end_time)}"
+            t(
+                "Period: {start} — {end}",
+                start=format_datetime(archive.start_time),
+                end=format_datetime(archive.end_time),
+            )
         )
-        self.reporter.progress(4, "Файл разобран")
+        self.reporter.progress(4, t("File parsed"))
 
         main_turns, finale_turns = archive.split_finale(config.finale_turns)
         if not main_turns:
             self.reporter.log(
-                "Все реплики попали в финальный блок — основная часть останется пустой."
+                t("All turns fell into the final block — the main part will be empty.")
             )
 
         summaries: dict[int, str] = {}
@@ -156,9 +178,11 @@ class ChatCompressorPipeline:
                 archive, main_turns, finale_turns
             )
         elif not config.layout.is_extended:
-            self.reporter.log("Стандартный режим: ответы модели заменяются заглушками.")
+            self.reporter.log(
+                t("Standard mode: model responses are replaced with placeholders.")
+            )
 
-        # -- экспорт --
+        # -- export --
         outputs: list[Path] = []
         exporters: list[tuple[str, object]] = []
         if "pdf" in formats:
@@ -172,12 +196,22 @@ class ChatCompressorPipeline:
             self.reporter.check_cancelled()
             target = config.path_for(fmt)
             label = "PDF" if fmt == "pdf" else "Markdown"
-            self.reporter.log(f"Собираю {label}: {target}")
-            self.reporter.progress(export_start + index * span, f"Сборка {label}…")
+            self.reporter.log(t("Building {label}: {path}", label=label, path=target))
+            self.reporter.progress(
+                export_start + index * span, t("Building {label}…", label=label)
+            )
 
-            def report(done: int, total: int, _base=export_start + index * span, _span=span) -> None:
+            def report(
+                done: int,
+                total: int,
+                _base: float = export_start + index * span,
+                _span: float = span,
+                _label: str = label,
+            ) -> None:
                 share = done / max(total, 1)
-                self.reporter.progress(_base + share * _span, f"Сборка {label}…")
+                self.reporter.progress(
+                    _base + share * _span, t("Building {label}…", label=_label)
+                )
 
             exporter.export(  # type: ignore[attr-defined]
                 archive,
@@ -191,13 +225,17 @@ class ChatCompressorPipeline:
             outputs.append(target)
 
         elapsed = time.perf_counter() - started
-        self.reporter.progress(100, "Готово")
-        self.reporter.log(f"Готово за {elapsed:.1f} с.")
+        self.reporter.progress(100, t("Done"))
+        self.reporter.log(t("Done in {seconds:.1f} s.", seconds=elapsed))
 
         if generated or cached:
             self.reporter.log(
-                f"Саммари: новых {generated}, из кэша {cached}"
-                + (f", ошибок {len(failed)}" if failed else "")
+                t(
+                    "Summaries: {generated} new, {cached} cached, {failed} failed",
+                    generated=generated,
+                    cached=cached,
+                    failed=len(failed),
+                )
             )
 
         return BuildResult(
@@ -210,7 +248,7 @@ class ChatCompressorPipeline:
             duration_seconds=elapsed,
         )
 
-    # -- саммари ------------------------------------------------------------
+    # -- summaries ----------------------------------------------------------
 
     def _summarize(
         self,
@@ -228,7 +266,13 @@ class ChatCompressorPipeline:
         cache = SummaryCache(cache_path if config.use_cache else None).load()
         cache.set_meta(model=config.ollama.model, prompt_version=PROMPT_VERSION)
         if config.use_cache:
-            self.reporter.log(f"Кэш саммари: {cache_path} ({len(cache)} записей)")
+            self.reporter.log(
+                t(
+                    "Summary cache: {path} ({count} entries)",
+                    path=cache_path,
+                    count=len(cache),
+                )
+            )
 
         summarizer = Summarizer(
             config.ollama,
@@ -253,12 +297,18 @@ class ChatCompressorPipeline:
                 summaries[index] = cached_summary
                 cached += 1
                 percent = 5 + (index / total) * 80
-                self.reporter.progress(percent, f"Саммари {index} из {total} (кэш)")
+                self.reporter.progress(
+                    percent, t("Summaries {index} of {total} (cache)", index=index, total=total)
+                )
                 continue
 
             percent = 5 + ((index - 1) / total) * 80
-            self.reporter.progress(percent, f"Саммари {index} из {total}…")
-            self.reporter.log(f"[{index}/{total}] Анализирую реплику…")
+            self.reporter.progress(
+                percent, t("Summaries {index} of {total}…", index=index, total=total)
+            )
+            self.reporter.log(
+                t("[{index}/{total}] Analyzing turn…", index=index, total=total)
+            )
 
             try:
                 summary = summarizer.summarize(turn)
@@ -267,11 +317,16 @@ class ChatCompressorPipeline:
             except OllamaError as exc:
                 failed.append(index)
                 consecutive_failures += 1
-                self.reporter.log(f"[{index}/{total}] Ошибка: {exc}")
+                self.reporter.log(
+                    t("[{index}/{total}] Error: {error}", index=index, total=total, error=exc)
+                )
                 if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
                     raise OllamaError(
-                        f"{consecutive_failures} ошибок подряд — останавливаюсь. "
-                        f"Последняя: {exc}"
+                        t(
+                            "{count} errors in a row — stopping. Last one: {error}",
+                            count=consecutive_failures,
+                            error=exc,
+                        )
                     ) from exc
                 continue
 
@@ -283,15 +338,17 @@ class ChatCompressorPipeline:
                 cache.prune(total)
                 cache.save()
 
-        self.reporter.progress(86, "Саммари готовы")
+        self.reporter.progress(86, t("Summaries are ready"))
         if main_turns and not summaries and failed:
             raise OllamaError(
-                "Ни одной выжимки получить не удалось. Проверьте модель и повторите запуск — "
-                "кэш пуст, поэтому сборка с заглушками была бы бессмысленной."
+                t(
+                    "No summaries could be generated. Check the model and try again — "
+                    "the cache is empty, so an archive of placeholders would be meaningless."
+                )
             )
         return summaries, generated, cached, failed
 
 
 def probe_chat(path: str | Path, *, to_local: bool = True) -> ChatArchive:
-    """Быстрый разбор без генерации — для статистики в GUI и CLI."""
+    """Fast parse without generation — used for stats in the GUI and CLI."""
     return load_chat(path, to_local=to_local)

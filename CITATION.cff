@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this tool in your work or writing, please cite it as below."
+title: "Google AI Studio Chat Compressor"
+abstract: "Compresses long Google AI Studio conversations into compact PDF or Markdown archives, optionally adding local LLM meta-summaries through Ollama."
+type: software
+authors:
+  - family-names: Kholodilo
+    given-names: Ivan
+repository-code: "https://github.com/Icold21/google-ai-studio-chat-compressor"
+license: MIT
+version: 1.0.0
+date-released: 2026-11-01
+keywords:
+  - google-ai-studio
+  - gemini
+  - chat-archive
+  - data-compression
+  - ollama
+  - pdf
+  - markdown

@@ -1,8 +1,8 @@
-"""Экспорт архива в Markdown.
+"""Markdown export.
 
-Формат рассчитан на Obsidian и на прямую подачу файла языковой модели:
-метаданные и теги — на английском (жёсткие якоря внимания), содержимое — на
-языке оригинала.
+The layout targets Obsidian and direct prompting: metadata and structural tags
+stay in English (hard attention anchors), while the payload keeps the original
+language of the conversation.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..errors import BuildCancelled
+from ..i18n import t
 from ..models import ChatArchive, LayoutOptions, Turn
 from ..parser import format_datetime
 
@@ -56,8 +57,10 @@ class MarkdownExporter:
             lines.append("## [MODEL_SELF_INSTRUCTION]")
             lines.append("")
             lines.append(
-                "> Финальные реплики диалога в исходном неотредактированном виде. "
-                "Ход мысли сохранён полностью — это опора для продолжения разговора."
+                t(
+                    "> Final turns in their original, unedited form. "
+                    "Thinking is preserved in full — it is the anchor for continuing the conversation."
+                )
             )
             lines.append("")
             start = len(main_turns) + 1
@@ -75,15 +78,15 @@ class MarkdownExporter:
             progress(total_steps, total_steps)
         return output
 
-    # -- части документа ----------------------------------------------------
+    # -- document parts -----------------------------------------------------
 
     def _append_header(self, lines: list[str], archive: ChatArchive) -> None:
-        user = self.layout.user_name
-        assistant = self.layout.assistant_name
         lines.append("---")
         lines.append(self.layout.title)
         lines.append("")
-        lines.append(f"[Participants]: {user} & {assistant}")
+        lines.append(
+            f"[Participants]: {self.layout.user_name} & {self.layout.assistant_name}"
+        )
         lines.append(f"[Model]: {archive.model}")
         if self.layout.is_extended:
             lines.append(f"[Analyst]: {self.layout.analyst_label}")
@@ -94,28 +97,28 @@ class MarkdownExporter:
         lines.append("")
 
     def _append_guide(self, lines: list[str]) -> None:
-        user_tag = self.layout.user_name.upper()
+        user = self.layout.user_name
+        lines.append(t("> [!info] Archive structure"))
+        lines.append(t("> • `[{user}]` blocks — original user messages with exact timestamps.", user=user))
         if self.layout.is_extended:
-            analyst = self.layout.analyst_label or "local model"
-            lines.append(f"> [!info] Archive structure")
-            lines.append(f"> • `[{user_tag}]` blocks — original user messages with exact timestamps.")
+            analyst = self.layout.analyst_label or t("local model")
             lines.append(
-                f"> • `[RESPONSE_SUMMARY • {analyst}]` blocks — 4-layer meta-analysis: "
-                "thinking trajectory, response summary, key quotes, model intent."
-            )
-            lines.append(
-                "> • Final section — the last turns rendered verbatim, including raw thinking."
+                t(
+                    "> • `[RESPONSE_SUMMARY • {analyst}]` blocks — four-layer meta-analysis: "
+                    "thinking trajectory, response summary, key quotes, model intent.",
+                    analyst=analyst,
+                )
             )
         else:
-            lines.append("> [!info] Archive structure")
-            lines.append(f"> • `[{user_tag}]` blocks — original user messages with exact timestamps.")
             lines.append(
-                "> • `[RESPONSE]` — placeholder instead of the model's verbose answer. "
-                "The meaning is carried by the chain of user requests."
+                t(
+                    "> • `[RESPONSE]` — placeholder instead of the model's verbose response. "
+                    "The meaning is carried by the chain of user requests."
+                )
             )
-            lines.append(
-                "> • Final section — the last turns rendered verbatim, including raw thinking."
-            )
+        lines.append(
+            t("> • Final section — the last turns rendered verbatim, including raw thinking.")
+        )
         lines.append("")
         lines.append("---")
 
@@ -130,10 +133,12 @@ class MarkdownExporter:
         lines.append("")
         lines.append(f"**[{user_time}] {self.layout.user_name}:**")
         lines.append("")
-        lines.append(turn.user_text.strip() or "_(сообщение без текста / медиавложение)_")
+        lines.append(
+            turn.user_text.strip() or t("_(message without text / media attachment)_")
+        )
         if turn.attachments_label:
             lines.append("")
-            lines.append(f"_Вложения: {turn.attachments_label}_")
+            lines.append(t("_(attachments: {list})_", list=turn.attachments_label))
         lines.append("")
 
         model_time = format_datetime(turn.model_time or turn.user_time, style="short")
@@ -142,21 +147,21 @@ class MarkdownExporter:
             lines.append(f"**[{model_time}] Model:** `[RESPONSE]`")
             if turn.error:
                 lines.append("")
-                lines.append(f"_Ошибка генерации: {turn.error}_")
+                lines.append(t("_(generation error: {error})_", error=turn.error))
             lines.append("")
             lines.append("---")
             return
 
-        analyst = self.layout.analyst_label or "local model"
+        analyst = self.layout.analyst_label or t("local model")
         lines.append(f"**[{model_time}] [RESPONSE_SUMMARY • {analyst}]**")
         lines.append("")
         summary = (summaries.get(number) or "").strip()
         if summary:
             lines.append(summary)
         elif turn.error:
-            lines.append(f"_Ошибка генерации: {turn.error}_")
+            lines.append(t("_(generation error: {error})_", error=turn.error))
         else:
-            lines.append("_(саммари для этой реплики не сформировано)_")
+            lines.append(t("_(no summary was generated for this turn)_"))
         lines.append("")
         lines.append("---")
 
@@ -165,20 +170,30 @@ class MarkdownExporter:
         model_time = format_datetime(turn.model_time or turn.user_time, style="short")
 
         lines.append("")
-        lines.append(f"### Turn #{number} — [{user_time}] {self.layout.user_name}")
+        lines.append(
+            "### "
+            + t(
+                "Turn #{number} — [{time}] {user}",
+                number=number,
+                time=user_time,
+                user=self.layout.user_name,
+            )
+        )
         lines.append("")
-        lines.append(turn.user_text.strip() or "_(сообщение без текста / медиавложение)_")
+        lines.append(
+            turn.user_text.strip() or t("_(message without text / media attachment)_")
+        )
         if turn.attachments_label:
             lines.append("")
-            lines.append(f"_Вложения: {turn.attachments_label}_")
+            lines.append(t("_(attachments: {list})_", list=turn.attachments_label))
         lines.append("")
         lines.append(f"#### [{model_time}] [THINKING]")
         lines.append("")
-        lines.append(turn.model_thinking.strip() or "_(ход мысли не зафиксирован)_")
+        lines.append(turn.model_thinking.strip() or t("_(thinking was not recorded)_"))
         lines.append("")
         lines.append("#### [/THINKING]")
         lines.append("")
         lines.append(f"#### [{model_time}] [RESPONSE]")
         lines.append("")
-        lines.append(turn.model_text.strip() or "_(ответ отсутствует)_")
+        lines.append(turn.model_text.strip() or t("_(no response)_"))
         lines.append("")

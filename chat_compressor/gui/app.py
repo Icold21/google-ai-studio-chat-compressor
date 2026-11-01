@@ -1,11 +1,12 @@
-"""Графический интерфейс PyQt6."""
+"""PyQt6 desktop interface."""
 
 from __future__ import annotations
 
+import html
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import QSettings, Qt, QTimer, QUrl
+from PyQt6.QtCore import QLocale, QSettings, Qt, QTimer, QUrl
 from PyQt6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QApplication,
@@ -33,9 +34,10 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from ..i18n import available_languages, get_language, set_language, t
 from ..models import BuildResult, LayoutOptions, OllamaConfig
 from ..pipeline import BuildConfig
-from .style import is_dark_palette, stylesheet
+from .style import apply_theme, is_dark_palette
 from .worker import BuildThread, OllamaProbeThread, ProbeThread, describe_archive
 
 APP_TITLE = "Google AI Studio Chat Compressor"
@@ -46,12 +48,18 @@ APP_KEY = "GoogleAIStudioChatCompressor"
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
+        self._settings = QSettings(ORG, APP_KEY)
+        self._static: list[tuple[QWidget, str, str]] = []
+
+        set_language(self._settings.value("language", self._default_language(), type=str))
+        self._dark = self._settings.value("theme", self._default_theme(), type=str) == "dark"
+
         self.setWindowTitle(APP_TITLE)
         self.resize(1040, 960)
         self.setMinimumSize(880, 720)
         self.setAcceptDrops(True)
+        self._apply_theme()
 
-        self._settings = QSettings(ORG, APP_KEY)
         self._thread: BuildThread | None = None
         self._probe: ProbeThread | None = None
         self._ollama_probe: OllamaProbeThread | None = None
@@ -69,6 +77,64 @@ class MainWindow(QMainWindow):
         self._update_mode()
         self._install_shortcuts()
 
+    # ------------------------------------------------------------- helpers
+
+    @staticmethod
+    def _default_language() -> str:
+        return "ru" if QLocale.system().name().lower().startswith("ru") else "en"
+
+    @staticmethod
+    def _default_theme() -> str:
+        app = QApplication.instance()
+        if app is None:
+            return "light"
+        return "dark" if is_dark_palette(app.palette()) else "light"
+
+    def _apply_theme(self) -> None:
+        app = QApplication.instance()
+        if app is not None:
+            apply_theme(app, self._dark)
+
+    def _label(self, key: str, *, wrap: bool = False, obj: str | None = None) -> QLabel:
+        label = QLabel(t(key))
+        label.setWordWrap(wrap)
+        if obj:
+            label.setObjectName(obj)
+        self._static.append((label, key, "text"))
+        return label
+
+    def _group(self, key: str) -> QGroupBox:
+        group = QGroupBox(t(key))
+        self._static.append((group, key, "title"))
+        return group
+
+    def _button(self, key: str, *, primary: bool = False, danger: bool = False) -> QPushButton:
+        button = QPushButton(t(key))
+        if primary:
+            button.setObjectName("primary")
+        if danger:
+            button.setObjectName("danger")
+        self._static.append((button, key, "text"))
+        return button
+
+    def _check(self, key: str) -> QCheckBox:
+        box = QCheckBox(t(key))
+        self._static.append((box, key, "text"))
+        return box
+
+    def _radio(self, key: str) -> QRadioButton:
+        radio = QRadioButton(t(key))
+        self._static.append((radio, key, "text"))
+        return radio
+
+    def _placeholder(self, widget: QLineEdit, key: str) -> None:
+        widget.setPlaceholderText(t(key))
+        self._static.append((widget, key, "placeholder"))
+
+    def _tooltip(self, widget: QWidget, key: str) -> None:
+        widget.setToolTip(t(key))
+        self._static.append((widget, key, "tooltip"))
+
     # ------------------------------------------------------------------ UI
 
     def _build_ui(self) -> None:
@@ -77,16 +143,43 @@ class MainWindow(QMainWindow):
         outer.setContentsMargins(20, 14, 20, 12)
         outer.setSpacing(8)
 
-        title = QLabel("Google AI Studio Chat Compressor")
+        header = QHBoxLayout()
+        title_block = QVBoxLayout()
+        title = QLabel(APP_TITLE)
         title.setObjectName("title")
-        subtitle = QLabel(
-            "Сжимает длинный диалог в аккуратный PDF или Markdown, "
-            "сохраняя смысловую линию и характер общения."
+        subtitle = self._label(
+            "Compresses a long conversation into a tidy PDF or Markdown archive "
+            "while keeping the thread of meaning and the tone of the dialogue.",
+            wrap=True,
+            obj="subtitle",
         )
-        subtitle.setObjectName("subtitle")
-        subtitle.setWordWrap(True)
-        outer.addWidget(title)
-        outer.addWidget(subtitle)
+        title_block.addWidget(title)
+        title_block.addWidget(subtitle)
+        header.addLayout(title_block, 1)
+
+        controls = QHBoxLayout()
+        controls.setSpacing(6)
+        controls.addWidget(self._label("Language"))
+        self.language_combo = QComboBox()
+        for code, name in available_languages().items():
+            self.language_combo.addItem(name, code)
+        self.language_combo.setCurrentIndex(
+            max(self.language_combo.findData(get_language()), 0)
+        )
+        self.language_combo.setFixedWidth(110)
+        self.language_combo.currentIndexChanged.connect(self._on_language_changed)
+        controls.addWidget(self.language_combo)
+        controls.addSpacing(10)
+        controls.addWidget(self._label("Theme"))
+        self.theme_combo = QComboBox()
+        self.theme_combo.addItems([t("Light"), t("Dark")])
+        self.theme_combo.setCurrentIndex(1 if self._dark else 0)
+        self.theme_combo.setFixedWidth(110)
+        self.theme_combo.currentIndexChanged.connect(self._on_theme_changed)
+        controls.addWidget(self.theme_combo)
+        header.addLayout(controls)
+
+        outer.addLayout(header)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -110,8 +203,7 @@ class MainWindow(QMainWindow):
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
         self.progress.setTextVisible(True)
-        self.status = QLabel("Готов к работе")
-        self.status.setObjectName("status")
+        self.status = self._label("Ready", obj="status")
         outer.addWidget(self.progress)
         outer.addWidget(self.status)
 
@@ -119,19 +211,16 @@ class MainWindow(QMainWindow):
         self.log.setReadOnly(True)
         self.log.setMaximumBlockCount(5000)
         self.log.setFixedHeight(90)
-        self.log.setPlaceholderText("Здесь появится журнал сборки…")
         outer.addWidget(self.log)
 
         buttons = QHBoxLayout()
-        self.open_folder_btn = QPushButton("Открыть папку")
+        self.open_folder_btn = self._button("Open folder")
         self.open_folder_btn.setEnabled(False)
         self.open_folder_btn.clicked.connect(self._open_folder)
-        self.cancel_btn = QPushButton("Остановить")
-        self.cancel_btn.setObjectName("danger")
+        self.cancel_btn = self._button("Stop", danger=True)
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(self._cancel_build)
-        self.start_btn = QPushButton("Собрать архив")
-        self.start_btn.setObjectName("primary")
+        self.start_btn = self._button("Build archive", primary=True)
         self.start_btn.clicked.connect(self._start_build)
         buttons.addWidget(self.open_folder_btn)
         buttons.addStretch(1)
@@ -142,31 +231,34 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
 
     def _file_group(self) -> QGroupBox:
-        group = QGroupBox("1. Файл чата")
+        group = self._group("1. Chat file")
         layout = QVBoxLayout(group)
         row = QHBoxLayout()
         self.input_edit = QLineEdit()
-        self.input_edit.setPlaceholderText(
-            "JSON из Google Диска: Мой диск → Google AI Studio → <название чата>"
+        self._placeholder(
+            self.input_edit,
+            "JSON from Google Drive: My Drive → Google AI Studio → <chat name>",
         )
-        browse = QPushButton("Обзор…")
+        browse = self._button("Browse…")
         browse.clicked.connect(self._browse_input)
         row.addWidget(self.input_edit, 1)
         row.addWidget(browse)
         layout.addLayout(row)
 
-        self.info_label = QLabel("Файл ещё не выбран. Можно перетащить JSON прямо в окно.")
-        self.info_label.setObjectName("info")
-        self.info_label.setWordWrap(True)
+        self.info_label = self._label(
+            "No file selected. You can drag a JSON file into the window.",
+            wrap=True,
+            obj="info",
+        )
         layout.addWidget(self.info_label)
         return group
 
     def _mode_group(self) -> QGroupBox:
-        group = QGroupBox("2. Режим сжатия")
+        group = self._group("2. Compression mode")
         layout = QVBoxLayout(group)
 
-        self.radio_standard = QRadioButton("Стандартный — мгновенно, без сторонних моделей")
-        self.radio_extended = QRadioButton("Расширенный — мета-саммари через локальную Ollama")
+        self.radio_standard = self._radio("Standard — instant, no external models")
+        self.radio_extended = self._radio("Extended — meta-summaries via local Ollama")
         self.radio_standard.setChecked(True)
         self.mode_group = QButtonGroup(self)
         self.mode_group.addButton(self.radio_standard)
@@ -180,23 +272,24 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.mode_hint)
 
         self.ollama_box = QWidget()
+        self.ollama_box.setObjectName("plain")
         grid = QGridLayout(self.ollama_box)
         grid.setContentsMargins(0, 8, 0, 0)
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(8)
 
-        grid.addWidget(QLabel("Адрес Ollama"), 0, 0)
+        grid.addWidget(self._label("Ollama URL"), 0, 0)
         self.ollama_url = QLineEdit("http://localhost:11434")
         grid.addWidget(self.ollama_url, 0, 1, 1, 2)
 
-        grid.addWidget(QLabel("Модель"), 0, 3)
+        grid.addWidget(self._label("Model"), 0, 3)
         model_row = QHBoxLayout()
         self.ollama_model = QComboBox()
         self.ollama_model.setEditable(True)
         self.ollama_model.setMinimumWidth(130)
-        self.ollama_model.setToolTip("Модель должна быть скачана заранее: ollama pull <модель>")
+        self._tooltip(self.ollama_model, "The model must be pulled beforehand: ollama pull <model>")
         self.ollama_model.addItem("qwen3.5:4b")
-        self.refresh_models_btn = QPushButton("Проверить")
+        self.refresh_models_btn = self._button("Check")
         self.refresh_models_btn.setSizePolicy(
             QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
         )
@@ -207,14 +300,14 @@ class MainWindow(QMainWindow):
         model_widget.setLayout(model_row)
         grid.addWidget(model_widget, 0, 4, 1, 2)
 
-        grid.addWidget(QLabel("Контекст"), 1, 0)
+        grid.addWidget(self._label("Context"), 1, 0)
         self.num_ctx = QSpinBox()
         self.num_ctx.setRange(1024, 131072)
         self.num_ctx.setSingleStep(1024)
         self.num_ctx.setValue(8192)
         grid.addWidget(self.num_ctx, 1, 1)
 
-        grid.addWidget(QLabel("Температура"), 1, 2)
+        grid.addWidget(self._label("Temperature"), 1, 2)
         self.temperature = QDoubleSpinBox()
         self.temperature.setRange(0.0, 2.0)
         self.temperature.setSingleStep(0.05)
@@ -222,13 +315,14 @@ class MainWindow(QMainWindow):
         self.temperature.setValue(0.2)
         grid.addWidget(self.temperature, 1, 3)
 
-        grid.addWidget(QLabel("Лимит ответа"), 1, 4)
+        grid.addWidget(self._label("Response limit"), 1, 4)
         self.num_predict = QSpinBox()
         self.num_predict.setRange(64, 8192)
         self.num_predict.setSingleStep(50)
         self.num_predict.setValue(600)
-        self.num_predict.setToolTip(
-            "Сколько токенов максимум может занять одна карточка мета-анализа."
+        self._tooltip(
+            self.num_predict,
+            "Maximum number of tokens one meta-analysis card may take.",
         )
         grid.addWidget(self.num_predict, 1, 5)
 
@@ -242,41 +336,42 @@ class MainWindow(QMainWindow):
         return group
 
     def _archive_group(self) -> QGroupBox:
-        group = QGroupBox("3. Параметры архива")
+        group = self._group("3. Archive settings")
         grid = QGridLayout(group)
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(8)
 
-        grid.addWidget(QLabel("Имя пользователя"), 0, 0)
+        grid.addWidget(self._label("User name"), 0, 0)
         self.user_name = QLineEdit()
-        self.user_name.setPlaceholderText("Например, Иван")
+        self._placeholder(self.user_name, "e.g. Alex")
         grid.addWidget(self.user_name, 0, 1)
 
-        grid.addWidget(QLabel("Имя ассистента"), 0, 2)
+        grid.addWidget(self._label("Assistant name"), 0, 2)
         self.assistant_name = QLineEdit()
-        self.assistant_name.setPlaceholderText("Например, Нейро-друг")
+        self._placeholder(self.assistant_name, "e.g. Assistant")
         grid.addWidget(self.assistant_name, 0, 3)
 
-        grid.addWidget(QLabel("Заголовок архива"), 1, 0)
+        grid.addWidget(self._label("Archive title"), 1, 0)
         self.title_edit = QLineEdit()
-        self.title_edit.setPlaceholderText("По умолчанию — имя файла чата")
+        self._placeholder(self.title_edit, "Defaults to the chat file name")
         grid.addWidget(self.title_edit, 1, 1)
 
-        grid.addWidget(QLabel("Финальных реплик"), 1, 2)
+        grid.addWidget(self._label("Final turns"), 1, 2)
         self.finale_spin = QSpinBox()
         self.finale_spin.setRange(0, 20)
         self.finale_spin.setValue(2)
-        self.finale_spin.setToolTip(
-            "Сколько последних реплик вынести в финальный блок без сжатия — "
-            "вместе с сырым thinking."
+        self._tooltip(
+            self.finale_spin,
+            "How many trailing turns go to the final section verbatim, "
+            "including raw thinking.",
         )
         grid.addWidget(self.finale_spin, 1, 3)
 
         formats_row = QHBoxLayout()
-        formats_row.addWidget(QLabel("Форматы:"))
-        self.pdf_check = QCheckBox("PDF")
+        formats_row.addWidget(self._label("Formats:"))
+        self.pdf_check = self._check("PDF")
         self.pdf_check.setChecked(True)
-        self.md_check = QCheckBox("Markdown")
+        self.md_check = self._check("Markdown")
         formats_row.addWidget(self.pdf_check)
         formats_row.addWidget(self.md_check)
         formats_row.addStretch(1)
@@ -289,28 +384,28 @@ class MainWindow(QMainWindow):
         return group
 
     def _output_group(self) -> QGroupBox:
-        group = QGroupBox("4. Результат")
+        group = self._group("4. Output")
         grid = QGridLayout(group)
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(8)
 
-        grid.addWidget(QLabel("Файл вывода"), 0, 0)
+        grid.addWidget(self._label("Output file"), 0, 0)
         self.output_edit = QLineEdit()
-        self.output_edit.setPlaceholderText("Например, C:\\chats\\archive.pdf")
-        output_browse = QPushButton("Обзор…")
+        self._placeholder(self.output_edit, "e.g. C:\\chats\\archive.pdf")
+        output_browse = self._button("Browse…")
         output_browse.clicked.connect(self._browse_output)
         grid.addWidget(self.output_edit, 0, 1)
         grid.addWidget(output_browse, 0, 2)
 
-        grid.addWidget(QLabel("Кэш саммари"), 1, 0)
+        grid.addWidget(self._label("Summary cache"), 1, 0)
         self.cache_edit = QLineEdit()
-        self.cache_edit.setPlaceholderText("Рядом с результатом, *_summaries_cache.json")
-        cache_browse = QPushButton("Обзор…")
+        self._placeholder(self.cache_edit, "Next to the result, *_summaries_cache.json")
+        cache_browse = self._button("Browse…")
         cache_browse.clicked.connect(self._browse_cache)
         grid.addWidget(self.cache_edit, 1, 1)
         grid.addWidget(cache_browse, 1, 2)
 
-        self.use_cache = QCheckBox("Использовать кэш и продолжать прерванную сборку")
+        self.use_cache = self._check("Use cache and resume an interrupted build")
         self.use_cache.setChecked(True)
         grid.addWidget(self.use_cache, 2, 0, 1, 3)
 
@@ -318,14 +413,58 @@ class MainWindow(QMainWindow):
         return group
 
     def _install_shortcuts(self) -> None:
-        for sequence in (QKeySequence.StandardKey.Open,):
-            shortcut = QShortcut(QKeySequence(sequence), self)
-            shortcut.activated.connect(self._browse_input)
+        shortcut = QShortcut(QKeySequence(QKeySequence.StandardKey.Open), self)
+        shortcut.activated.connect(self._browse_input)
         for sequence in ("Ctrl+Return", "Ctrl+Enter"):
             shortcut = QShortcut(QKeySequence(sequence), self)
             shortcut.activated.connect(self._start_build)
 
-    # ------------------------------------------------------------- настройки
+    # ------------------------------------------------- localization / theme
+
+    def _retranslate(self) -> None:
+        for widget, key, kind in self._static:
+            text = t(key)
+            if kind == "text":
+                widget.setText(text)
+            elif kind == "title":
+                widget.setTitle(text)
+            elif kind == "placeholder":
+                widget.setPlaceholderText(text)
+            elif kind == "tooltip":
+                widget.setToolTip(text)
+
+        theme_index = self.theme_combo.currentIndex()
+        self.theme_combo.blockSignals(True)
+        self.theme_combo.setItemText(0, t("Light"))
+        self.theme_combo.setItemText(1, t("Dark"))
+        self.theme_combo.setCurrentIndex(theme_index)
+        self.theme_combo.blockSignals(False)
+
+        if self._thread is not None and self._thread.isRunning():
+            return
+        self.status.setText(t("Done") if self._last_result else t("Ready"))
+        if self.input_edit.text().strip():
+            self._probe_input()
+        else:
+            self.info_label.setText(
+                t("No file selected. You can drag a JSON file into the window.")
+            )
+
+    def _on_language_changed(self, index: int) -> None:
+        code = self.language_combo.itemData(index) or "en"
+        if code == get_language():
+            return
+        set_language(code)
+        self._settings.setValue("language", code)
+        self._retranslate()
+        self._update_mode()
+
+    def _on_theme_changed(self, index: int) -> None:
+        self._dark = index == 1
+        self._settings.setValue("theme", "dark" if self._dark else "light")
+        self._apply_theme()
+
+    # ------------------------------------------------------------- settings
 
     def _restore_settings(self) -> None:
         s = self._settings
@@ -371,14 +510,18 @@ class MainWindow(QMainWindow):
         s.setValue("extended", self.radio_extended.isChecked())
         s.setValue("format_pdf", self.pdf_check.isChecked())
         s.setValue("format_md", self.md_check.isChecked())
+        s.setValue("language", get_language())
+        s.setValue("theme", "dark" if self._dark else "light")
         s.sync()
 
-    # ------------------------------------------------------------- действия
+    # ------------------------------------------------------------- actions
 
     def _browse_input(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self, "Выберите JSON-файл чата", self.input_edit.text() or str(Path.home()),
-            "JSON чата (*.json);;Все файлы (*.*)",
+            self,
+            t("Choose a chat JSON file"),
+            self.input_edit.text() or str(Path.home()),
+            t("Chat JSON (*.json);;All files (*.*)"),
         )
         if path:
             self.input_edit.setText(path)
@@ -386,9 +529,9 @@ class MainWindow(QMainWindow):
     def _browse_output(self) -> None:
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Куда сохранить архив",
+            t("Where to save the archive"),
             self.output_edit.text() or str(Path.home() / "archive.pdf"),
-            "PDF (*.pdf);;Markdown (*.md)",
+            t("PDF (*.pdf);;Markdown (*.md)"),
         )
         if not path:
             return
@@ -401,9 +544,9 @@ class MainWindow(QMainWindow):
     def _browse_cache(self) -> None:
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Файл кэша саммари",
+            t("Summary cache file"),
             self.cache_edit.text() or str(Path.home() / "summaries_cache.json"),
-            "JSON (*.json)",
+            t("JSON (*.json)"),
         )
         if path:
             self.cache_edit.setText(path)
@@ -414,14 +557,14 @@ class MainWindow(QMainWindow):
     def _probe_input(self) -> None:
         raw = self.input_edit.text().strip()
         if not raw:
-            self.info_label.setText("Файл ещё не выбран.")
+            self.info_label.setText(t("No file selected."))
             return
         path = Path(raw).expanduser()
         if not path.is_file():
-            self.info_label.setText("Файл не найден. Проверьте путь.")
+            self.info_label.setText(t("File not found. Check the path."))
             return
 
-        self.info_label.setText("Читаю файл…")
+        self.info_label.setText(t("Reading file…"))
         thread = ProbeThread(str(path))
         self._probe = thread
         thread.probed.connect(lambda archive, p=path: self._on_probed(archive, p))
@@ -446,13 +589,15 @@ class MainWindow(QMainWindow):
     def _on_probe_failed(self, message: str, path: Path) -> None:
         if Path(self.input_edit.text().strip()) != path:
             return
-        self.info_label.setText(f"<span style='color:#C5221F'>{message}</span>")
+        self.info_label.setText(
+            f"<span style='color:#C5221F'>{html.escape(message)}</span>"
+        )
 
     def _check_ollama(self) -> None:
         if self._ollama_probe is not None and self._ollama_probe.isRunning():
             return
         self.refresh_models_btn.setEnabled(False)
-        self.refresh_models_btn.setText("Проверяю…")
+        self.refresh_models_btn.setText(t("Checking…"))
         thread = OllamaProbeThread(self.ollama_url.text().strip() or "http://localhost:11434")
         self._ollama_probe = thread
         thread.resolved.connect(self._on_ollama_checked)
@@ -463,9 +608,8 @@ class MainWindow(QMainWindow):
         if not available:
             QMessageBox.warning(
                 self,
-                "Ollama недоступна",
-                f"{error}\n\nЗапустите сервер командой `ollama serve` "
-                "или выберите стандартный режим.",
+                t("Ollama is unavailable"),
+                t("{error}\n\nStart the server with `ollama serve` or choose the standard mode.", error=error),
             )
             return
         current = self.ollama_model.currentText().strip()
@@ -474,42 +618,48 @@ class MainWindow(QMainWindow):
         if current:
             self.ollama_model.setCurrentText(current)
         if error:
-            QMessageBox.warning(self, "Ollama", error)
+            QMessageBox.warning(self, t("Ollama is unavailable"), error)
         else:
+            listing = "\n".join(models) if models else t("The list is empty")
             QMessageBox.information(
                 self,
-                "Ollama на связи",
-                "Доступные модели:\n" + ("\n".join(models) if models else "список пуст"),
+                t("Ollama is online"),
+                t("Available models:\n{models}", models=listing),
             )
 
     def _reset_ollama_button(self) -> None:
         self.refresh_models_btn.setEnabled(True)
-        self.refresh_models_btn.setText("Проверить")
+        self.refresh_models_btn.setText(t("Check"))
 
     def _update_mode(self) -> None:
         extended = self.radio_extended.isChecked()
-        # В стандартном режиме панель Ollama не нужна и только отнимает высоту.
+        # The Ollama panel is hidden in standard mode to keep the form compact.
         self.ollama_box.setVisible(extended)
         if extended:
             self.mode_hint.setText(
-                "Каждый ответ модели сжимается локальной LLM до карточки из четырёх слоёв. "
-                "Долго на больших чатах, зато сохраняет факты и цитаты."
+                t(
+                    "Every model response is condensed by a local LLM into a four-layer card. "
+                    "Slow on large chats, but preserves facts and quotes."
+                )
             )
         else:
             self.mode_hint.setText(
-                "Ответы заменяются заглушками [RESPONSE]; архив собирается за секунды. "
-                "Подходит для нарративных и менторских диалогов."
+                t(
+                    "Model responses are replaced with `[RESPONSE]` placeholders; "
+                    "the archive is assembled in seconds. "
+                    "Best for narrative and mentoring conversations."
+                )
             )
 
-    # -------------------------------------------------------------- сборка
+    # --------------------------------------------------------------- build
 
     def _collect_config(self) -> BuildConfig:
         raw = self.input_edit.text().strip()
         if not raw:
-            raise ValueError("Выберите JSON-файл чата.")
+            raise ValueError(t("Select a chat JSON file."))
         input_path = Path(raw).expanduser()
         if not input_path.is_file():
-            raise ValueError(f"Файл не найден: {input_path}")
+            raise ValueError(t("File not found: {path}", path=input_path))
 
         formats = []
         if self.pdf_check.isChecked():
@@ -517,7 +667,7 @@ class MainWindow(QMainWindow):
         if self.md_check.isChecked():
             formats.append("md")
         if not formats:
-            raise ValueError("Выберите хотя бы один формат: PDF или Markdown.")
+            raise ValueError(t("Choose at least one format: PDF or Markdown."))
 
         output_raw = self.output_edit.text().strip()
         if output_raw:
@@ -529,18 +679,18 @@ class MainWindow(QMainWindow):
         try:
             output_path.parent.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
-            raise ValueError(f"Не удалось создать папку для результата: {exc}") from exc
+            raise ValueError(t("Could not create the output folder: {error}", error=exc)) from exc
         if output_path.exists() and output_path.resolve() == input_path.resolve():
-            raise ValueError("Путь вывода совпадает с исходным файлом чата.")
+            raise ValueError(t("The output path points to the source chat file."))
 
-        user_name = self.user_name.text().strip() or "Пользователь"
-        assistant_name = self.assistant_name.text().strip() or "Ассистент"
+        user_name = self.user_name.text().strip() or t("User")
+        assistant_name = self.assistant_name.text().strip() or t("Assistant")
         title = self.title_edit.text().strip() or input_path.stem.replace("_", " ")
 
         mode = "extended" if self.radio_extended.isChecked() else "standard"
         model = self.ollama_model.currentText().strip()
         if mode == "extended" and not model:
-            raise ValueError("Укажите модель Ollama для расширенного режима.")
+            raise ValueError(t("Specify an Ollama model for the extended mode."))
 
         ollama = OllamaConfig(
             url=self.ollama_url.text().strip() or "http://localhost:11434",
@@ -566,6 +716,7 @@ class MainWindow(QMainWindow):
             finale_turns=self.finale_spin.value(),
             cache_path=cache_path,
             use_cache=self.use_cache.isChecked(),
+            language=get_language(),
         )
 
     def _start_build(self) -> None:
@@ -574,15 +725,17 @@ class MainWindow(QMainWindow):
         try:
             config = self._collect_config()
         except ValueError as exc:
-            QMessageBox.warning(self, "Проверьте параметры", str(exc))
+            QMessageBox.warning(self, t("Check the settings"), str(exc))
             return
 
         self._save_settings()
         self._set_busy(True)
         self.progress.setValue(0)
-        self.status.setText("Запускаю сборку…")
+        self.status.setText(t("Starting build…"))
         self.log.appendPlainText("-" * 60)
-        self.log.appendPlainText(f"Режим: {config.layout.mode} • форматы: {', '.join(config.formats)}")
+        self.log.appendPlainText(
+            t("Mode: {mode} • formats: {formats}", mode=config.mode, formats=", ".join(config.formats))
+        )
 
         thread = BuildThread(config)
         self._thread = thread
@@ -598,7 +751,7 @@ class MainWindow(QMainWindow):
         if self._thread is not None and self._thread.isRunning():
             self._thread.cancel()
             self.cancel_btn.setEnabled(False)
-            self.status.setText("Останавливаю после текущей реплики…")
+            self.status.setText(t("Stopping after the current turn…"))
 
     def _set_busy(self, busy: bool) -> None:
         self.start_btn.setEnabled(not busy)
@@ -619,32 +772,35 @@ class MainWindow(QMainWindow):
             self._last_output_dir = result.outputs[0].parent
             self.open_folder_btn.setEnabled(True)
         self.progress.setValue(100)
-        self.status.setText("Готово")
+        self.status.setText(t("Done"))
         files = "\n".join(str(path) for path in result.outputs)
         details = [
-            f"Реплик: {result.archive.turn_count}",
-            f"Время: {result.duration_seconds:.1f} с",
+            t("Turns: {turns}", turns=result.archive.turn_count),
+            t("Time: {seconds:.1f} s", seconds=result.duration_seconds),
         ]
         if result.generated_summaries or result.cached_summaries:
             details.append(
-                f"Саммари: {result.generated_summaries} новых, "
-                f"{result.cached_summaries} из кэша"
+                t(
+                    "Summaries: {generated} new, {cached} cached",
+                    generated=result.generated_summaries,
+                    cached=result.cached_summaries,
+                )
             )
         if result.failed_summaries:
-            details.append(f"Не удалось: {len(result.failed_summaries)} реплик")
+            details.append(t("Failed: {failed} turns", failed=len(result.failed_summaries)))
         QMessageBox.information(
             self,
-            "Архив готов",
+            t("Archive is ready"),
             f"{files}\n\n" + "\n".join(details),
         )
 
     def _on_failure(self, message: str) -> None:
-        self.status.setText("Ошибка")
-        QMessageBox.critical(self, "Не удалось собрать архив", message)
+        self.status.setText(t("Error"))
+        QMessageBox.critical(self, t("Build failed"), message)
 
     def _on_cancelled(self) -> None:
-        self.status.setText("Отменено — готовые саммари сохранены в кэш")
-        self.log.appendPlainText("Сборка отменена пользователем.")
+        self.status.setText(t("Cancelled — finished summaries are cached"))
+        self.log.appendPlainText(t("Build cancelled."))
 
     def _on_thread_finished(self) -> None:
         self._set_busy(False)
@@ -655,9 +811,9 @@ class MainWindow(QMainWindow):
             return
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._last_output_dir)))
 
-    # ---------------------------------------------------------------- события
+    # -------------------------------------------------------------- events
 
-    def dragEnterEvent(self, event) -> None:  # noqa: N802 - API Qt
+    def dragEnterEvent(self, event) -> None:  # noqa: N802 - Qt API
         if event.mimeData().hasUrls():
             for url in event.mimeData().urls():
                 if url.toLocalFile().lower().endswith(".json"):
@@ -665,7 +821,7 @@ class MainWindow(QMainWindow):
                     return
         event.ignore()
 
-    def dropEvent(self, event) -> None:  # noqa: N802 - API Qt
+    def dropEvent(self, event) -> None:  # noqa: N802 - Qt API
         for url in event.mimeData().urls():
             path = url.toLocalFile()
             if path.lower().endswith(".json"):
@@ -674,12 +830,12 @@ class MainWindow(QMainWindow):
                 return
         event.ignore()
 
-    def closeEvent(self, event) -> None:  # noqa: N802 - API Qt
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
         if self._thread is not None and self._thread.isRunning():
             answer = QMessageBox.question(
                 self,
-                "Сборка ещё идёт",
-                "Остановить сборку и закрыть окно?",
+                t("Build is still running"),
+                t("Stop the build and close the window?"),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
@@ -696,7 +852,6 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_TITLE)
     app.setOrganizationName(ORG)
-    app.setStyleSheet(stylesheet(is_dark_palette(app.palette())))
 
     icon_path = Path(__file__).parent / "assets" / "icon.svg"
     if icon_path.exists():
@@ -705,4 +860,3 @@ def main() -> int:
     window = MainWindow()
     window.show()
     return app.exec()
-

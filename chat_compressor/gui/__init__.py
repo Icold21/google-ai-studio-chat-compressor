@@ -1,4 +1,4 @@
-"""Пакет графического интерфейса."""
+"""Graphical interface package."""
 
 from .app import MainWindow, main
 

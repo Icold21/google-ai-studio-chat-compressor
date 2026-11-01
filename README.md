@@ -1,46 +1,50 @@
 # Google AI Studio Chat Compressor
 
-**Сжимает длинный чат из Google AI Studio в аккуратный PDF или Markdown-архив, сохраняя смысловую линию диалога.**
+**Turn a long Google AI Studio conversation into a tidy PDF or Markdown archive without losing the thread of the dialogue.**
 
-Когда контекстное окно Gemini заполняется под завязку, чат приходится переносить в новую сессию. Копировать мегабайты ответов вручную бессмысленно: в непрерывном диалоге запросы пользователя уже содержат выжимку предыдущих ответов. Утилита собирает из них компактный архив, а расширенный режим дополнительно сжимает каждый ответ модели локальной LLM через [Ollama](https://ollama.com/).
+When Gemini's context window fills up, the chat has to be moved to a new session. Copying megabytes of verbose answers by hand makes no sense: in a continuous conversation, the user's requests already carry a compressed summary of the previous answers. This tool extracts that chain, optionally condenses every model response with a local LLM through [Ollama](https://ollama.com/), and produces a compact, readable archive.
 
-- 🚀 **Быстро:** стандартный режим собирает архив за секунды и не требует сторонних моделей.
-- 🧠 **Глубоко:** расширенный режим делает мета-саммари каждого ответа по четырём слоям (ход мысли, факты, цитаты, намерение).
-- 📄 **Два формата:** PDF для чтения и загрузки в Gemini, Markdown для Obsidian и баз знаний.
-- 🔒 **Локально:** файлы никуда не отправляются, расширенный режим общается только с `localhost`.
-- ⏸️ **С продолжением:** кэш саммари пишется после каждой реплики — прерванную сборку можно продолжить.
-- 🖥️ **GUI и CLI:** один и тот же пайплайн под капотом.
+![GUI](docs/screenshot-gui.png)
 
-![Интерфейс](docs/screenshot-gui.png)
+- **Fast:** the standard mode builds an archive in seconds and needs no external models.
+- **Deep:** the extended mode turns every response into a four-layer meta-summary (thinking trajectory, facts, quotes, intent).
+- **Two formats:** PDF for reading and uploading to Gemini, Markdown for Obsidian and knowledge bases.
+- **Local:** nothing is uploaded anywhere; the extended mode only talks to `localhost`.
+- **Resumable:** summaries are cached after every turn, so an interrupted run continues where it stopped.
+- **Bilingual:** English and Russian UI; the archive protocol labels follow the selected language.
+- **Two skins:** light and dark themes.
+- **GUI and CLI:** both are thin shells over the same pipeline.
 
-## Содержание
+## Contents
 
-- [Как это работает](#как-это-работает)
-- [Установка](#установка)
-- [Графический интерфейс](#графический-интерфейс)
-- [Командная строка](#командная-строка)
-- [Расширенный режим и Ollama](#расширенный-режим-и-ollama)
-- [Форматы архива](#форматы-архива)
-- [Структура репозитория](#структура-репозитория)
-- [Приватность](#приватность)
-- [Ограничения](#ограничения)
-- [Разработка и тесты](#разработка-и-тесты)
+- [How it works](#how-it-works)
+- [Installation](#installation)
+- [Desktop app](#desktop-app)
+- [Command line](#command-line)
+- [Extended mode and Ollama](#extended-mode-and-ollama)
+- [Archive formats](#archive-formats)
+- [Standalone executable](#standalone-executable)
+- [Project structure](#project-structure)
+- [Privacy](#privacy)
+- [Limitations](#limitations)
+- [Development and tests](#development-and-tests)
+- [Citation](#citation)
 
-## Как это работает
+## How it works
 
-1. **Файл чата.** Google AI Studio автоматически сохраняет каждый чат на Google Диске: `Мой диск → Google AI Studio → <название чата>`. Скачайте JSON — это и есть исходник.
-2. **Разбор.** Парсер читает `chunkedPrompt.chunks`, склеивает текстовые чанки с вложениями по `createTime` и собирает пары «сообщение пользователя → ответ модели». Текст берётся из канонического поля `text`, без пересборки из `parts` и без «умной» дедупликации — архив остаётся дословным.
-3. **Сжатие.**
-   - *Стандартный режим* заменяет ответы заглушкой `[RESPONSE]`. Смысл восстанавливается по цепочке запросов.
-   - *Расширенный режим* отправляет каждую пару в локальную модель и получает карточку из четырёх пунктов.
-4. **Финал.** Последние `N` реплик (по умолчанию 2) выносятся в отдельный раздел без сжатия — вместе с сырым `thinking`. Это «послание ассистента самому себе» для продолжения разговора.
-5. **Экспорт.** PDF собирается на ReportLab с палитрой Google, Markdown — с семантическими тегами для Obsidian и промптинга.
+1. **Get the chat file.** Google AI Studio stores every conversation on Google Drive: `My Drive → Google AI Studio → <chat name>`. Download the JSON — that is the source.
+2. **Parse.** The parser reads `chunkedPrompt.chunks`, merges text chunks with attachments by `createTime`, and builds pairs of "user message → model response". Text comes from the canonical `text` field — no rebuilding from `parts` and no "smart" deduplication, so the archive stays verbatim.
+3. **Compress.**
+   - *Standard mode* replaces responses with a `[RESPONSE]` placeholder. The meaning is reconstructed from the chain of requests.
+   - *Extended mode* sends every pair to a local model and stores a four-item card.
+4. **Finale.** The last `N` turns (2 by default) go to a separate section uncut, together with raw `thinking`. This is the assistant's message to itself, an anchor for continuing the conversation.
+5. **Export.** PDF is built with ReportLab in Google's palette; Markdown uses semantic tags for Obsidian and prompting.
 
-Токены считаются по полю `tokenCount` каждого чанка, поэтому статистика совпадает с интерфейсом AI Studio.
+Token counters come from each chunk's `tokenCount`, so the statistics match the AI Studio interface.
 
-## Установка
+## Installation
 
-Нужен Python 3.10+.
+Python 3.10+ is required.
 
 ```bash
 git clone https://github.com/Icold21/google-ai-studio-chat-compressor.git
@@ -55,78 +59,82 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Для CLI без графического интерфейса достаточно `pip install reportlab`, но полный набор из `requirements.txt` проще.
+For the CLI alone, `pip install reportlab` is enough; the full `requirements.txt` also brings PyQt6 and tqdm.
 
-## Графический интерфейс
+## Desktop app
 
 ```bash
 python app.py
 ```
 
-или:
+or:
 
 ```bash
 python -m chat_compressor --gui
 ```
 
-Что есть в окне:
+What the window offers:
 
-- выбор JSON-файла чата (или перетаскивание файла в окно) и предпросмотр статистики: реплики, токены, период;
-- переключатель стандартного и расширенного режима;
-- параметры Ollama: адрес, модель, контекст, температура, лимит ответа, кнопка проверки доступных моделей;
-- имена участников, заголовок архива, количество финальных реплик;
-- форматы вывода (PDF и/или Markdown) и путь сохранения;
-- журнал сборки, прогресс и кнопка остановки.
+- chat JSON selection or drag & drop, with a live stats panel (turns, tokens, period, file size);
+- standard and extended modes;
+- Ollama settings: URL, model with a "Check" button, context, temperature, response limit;
+- participant names, archive title, number of finale turns;
+- PDF and/or Markdown output, output path and cache path;
+- progress, log, stop button and "open folder";
+- language switch (English / Русский) and theme switch (light / dark) — both persisted.
 
-Настройки запоминаются между запусками.
+Settings are remembered between launches.
 
-![Пример PDF](docs/screenshot-pdf.png)
+<p align="center">
+  <img src="docs/screenshot-dark.png" alt="Dark theme" width="820">
+</p>
 
-## Командная строка
+## Command line
 
 ```bash
-# Статистика по файлу — без сборки
+# File statistics only — no build
 python -m chat_compressor --stats -i chat.json
 
-# Стандартный режим: PDF + Markdown
+# Standard mode: PDF and Markdown
 python -m chat_compressor -i chat.json -o archive.pdf --formats pdf,md \
-    --user-name "Иван" --assistant-name "Нейро-друг"
+    --user-name "Ivan" --assistant-name "Neural friend"
 
-# Расширенный режим через Ollama
+# Extended mode through Ollama
 python -m chat_compressor -i chat.json -o archive.pdf --mode extended \
     --model qwen3.5:4b --num-ctx 8192 --num-predict 600
 ```
 
-Полезные флаги:
+Useful flags:
 
-| Флаг | Назначение |
+| Flag | Purpose |
 | --- | --- |
-| `-i, --input` | JSON-файл чата (обязателен) |
-| `-o, --output` | базовый путь результата; формат определяется расширением |
-| `--formats pdf,md` | какие файлы собрать |
-| `--mode standard\|extended` | режим сжатия |
-| `--finale N` | сколько последних реплик оставить без сжатия |
-| `--cache PATH` | путь к кэшу саммари |
-| `--no-cache` | игнорировать кэш |
-| `--utc` | показывать время в UTC, а не локальное |
-| `--stats` | только статистика файла |
-| `--list-models` | список моделей в Ollama |
-| `--think` | разрешить модели-аналитику рассуждать перед ответом |
+| `-i, --input` | chat JSON file (required) |
+| `-o, --output` | base output path; the format follows the extension |
+| `--formats pdf,md` | which files to build |
+| `--mode standard\|extended` | compression mode |
+| `--finale N` | number of trailing turns kept uncut |
+| `--cache PATH` | summary cache location |
+| `--no-cache` | ignore the cache |
+| `--utc` | show UTC instead of local time |
+| `--lang en\|ru` | language of messages and of the archive |
+| `--stats` | print file statistics only |
+| `--list-models` | list models installed in Ollama |
+| `--think` | let the analyst model reason before answering |
 
-Полная справка: `python -m chat_compressor --help`.
+Full reference: `python -m chat_compressor --help`.
 
-## Расширенный режим и Ollama
+## Extended mode and Ollama
 
 ```bash
 ollama pull qwen3.5:4b
 ollama serve
 ```
 
-Затем выберите расширенный режим в GUI или добавьте `--mode extended`.
+Then pick the extended mode in the GUI or add `--mode extended`.
 
-Почему Qwen: компактные модели при анализе эмоционального диалога часто «срываются» в ролевую игру и начинают отвечать пользователю вместо составления отчёта. Qwen заметно лучше держит инструкцию «ты независимый аналитик». Проверенные варианты: `qwen3.5:4b` (8k контекста) и `qwen2.5:3b`.
+Why Qwen: compact models tend to slip into role-play when analysing an emotional dialogue and start answering the user instead of writing a report. Qwen holds the "independent analyst" instruction noticeably better. Tested options: `qwen3.5:4b` (8k context) and `qwen2.5:3b`.
 
-Каждая реплика превращается в карточку:
+Every turn becomes a card:
 
 ```text
 1. Thinking trajectory: ...
@@ -135,80 +143,126 @@ ollama serve
 4. Model intent: ...
 ```
 
-Служебные заголовки — на английском, содержание — на языке диалога. Так модель-читатель чётче отделяет протокол от текста, а токенизатор тратит меньше бюджета на разметку.
+Structural headings stay in English, while the body is written in the selected language. This gives the reader model hard attention anchors and keeps the token overhead of markup low.
 
-Если реплика не помещается в контекст, она аккуратно обрезается с сохранением начала и конца. Размер ответа аналитика задаётся `--num-predict` (по умолчанию 600 токенов).
+If a turn does not fit into the context, it is trimmed with both the head and the tail preserved. The analyst response budget is set by `--num-predict` (600 tokens by default).
 
-## Форматы архива
+## Archive formats
 
 ### PDF
 
-- палитра Google: синие блоки пользователя, зелёные карточки анализа, голубой финальный раздел;
-- шапка с участниками, моделью, периодом и количеством реплик;
-- сквозная нумерация страниц и колонтитул;
-- корректная кириллица, переносы длинных строк и разрывы страниц.
+- Google palette: blue user blocks, green analysis cards, a light-blue final section;
+- a header with participants, dialogue model, period and turn count;
+- continuous page numbering and a footer;
+- correct Cyrillic, long-line wrapping and page breaks;
+- built with ReportLab, no browser or LaTeX required.
+
+![PDF sample](docs/screenshot-pdf.png)
 
 ### Markdown
 
-- метаданные в шапке, семантические теги `[RESPONSE_SUMMARY • …]`, `[THINKING]`, `[MODEL_SELF_INSTRUCTION]`;
-- callout-блок для Obsidian;
-- подходит для прямой подачи в модель как внешний контекст.
+- metadata in the header and semantic tags such as `[RESPONSE_SUMMARY • …]`, `[THINKING]`, `[MODEL_SELF_INSTRUCTION]`;
+- an Obsidian callout with the archive structure;
+- ready to be attached to a model as external context.
 
-## Структура репозитория
+## Standalone executable
+
+The GUI can be packaged into a single self-contained binary: no Python, PyQt6 or other dependencies on the target machine.
+
+```bash
+pip install -e ".[build]"
+python build_installer.py --exe-only
+```
+
+The result lands in `dist/`:
+
+- Windows: `dist/ChatCompressor.exe`
+- Linux / macOS: `dist/ChatCompressor`
+
+On Windows you can also build a real installer:
+
+```bash
+winget install --id JRSoftware.InnoSetup -e
+python build_installer.py
+# -> dist/GoogleAIStudioChatCompressor-Setup-<version>.exe
+```
+
+The installer asks for the installation directory, copies the application, `LICENSE` and `README.md` there, creates Desktop and Start Menu shortcuts and registers an uninstaller in "Apps & features". It supports English and Russian wizard languages and installs per-user by default (no UAC), with an option to install for all users.
+
+`build_installer.py` uses PyInstaller with [`ChatCompressor.spec`](ChatCompressor.spec) and Inno Setup with [`installer/ChatCompressor.iss`](installer/ChatCompressor.iss). The icon is generated from `chat_compressor/gui/assets/icon.svg`; `icon.ico` is committed for Windows. Expect a 50–120 MB binary depending on the platform: PyQt6 is embedded.
+
+## Project structure
 
 ```text
 google-ai-studio-chat-compressor/
-├── app.py                      # запуск GUI двойным кликом
-├── pyproject.toml              # пакет, зависимости, entry points
+├── app.py                      # GUI launcher (double-click)
+├── build_installer.py          # exe + Windows installer builder
+├── ChatCompressor.spec         # PyInstaller recipe
+├── installer/ChatCompressor.iss  # Inno Setup script
+├── pyproject.toml              # package, dependencies, entry points
 ├── requirements.txt
 ├── chat_compressor/
-│   ├── models.py               # dataclass-модели предметной области
-│   ├── parser.py               # JSON AI Studio → реплики и токены
-│   ├── cache.py                # кэш саммари с хешами и атомарной записью
-│   ├── ollama.py               # клиент Ollama на стандартной библиотеке
-│   ├── summarizer.py           # промпты, бюджет контекста, обрезка
-│   ├── pipeline.py             # разбор → саммари → экспорт
-│   ├── cli.py                  # командная строка
+│   ├── models.py               # domain dataclasses
+│   ├── parser.py               # AI Studio JSON → turns and tokens
+│   ├── cache.py                # hashed summary cache with atomic writes
+│   ├── ollama.py               # stdlib Ollama client with streaming
+│   ├── summarizer.py           # prompts, context budget, trimming
+│   ├── pipeline.py             # parse → summarise → export
+│   ├── i18n.py                 # English/Russian strings
+│   ├── cli.py                  # command line
 │   ├── exporters/
 │   │   ├── pdf.py              # ReportLab
-│   │   ├── markdown.py         # Markdown для Obsidian
+│   │   ├── markdown.py         # Obsidian-friendly Markdown
 │   │   └── common.py
 │   └── gui/
-│       ├── app.py              # главное окно PyQt6
-│       ├── worker.py           # фоновые задачи QThread
-│       └── style.py            # светлая и тёмная темы
+│       ├── app.py              # main window
+│       ├── worker.py           # background QThread tasks
+│       └── style.py            # light and dark themes
 ├── docs/
 ├── tests/
 │   └── fixtures/sample_chat.json
 └── .github/workflows/ci.yml
 ```
 
-Подробнее об архитектуре и решениях — в [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+More about the internals: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-## Приватность
+## Privacy
 
-- Утилита не отправляет данные в сеть.
-- Расширенный режим обращается только к локальному серверу Ollama (`http://localhost:11434`).
-- Вложения из чата не скачиваются: в архиве остаётся только факт вложения и его тип.
-- `results/`, кэши саммари и личные PDF исключены из репозитория через `.gitignore`.
+- The tool never uploads data anywhere.
+- The extended mode only contacts the local Ollama server (`http://localhost:11434`).
+- Attachments are not downloaded: the archive records only their type and count.
+- `results/`, summary caches and personal PDFs are excluded from the repository by `.gitignore`.
 
-## Ограничения
+## Limitations
 
-- Стандартный режим теряет уникальный код и формулы из ответов модели — для технических диалогов используйте расширенный режим.
-- Вложения (изображения, документы) хранятся на Google Диске и в JSON представлены только идентификаторами.
-- Время в JSON — UTC; по умолчанию утилита переводит его в локальный часовой пояс (флаг `--utc` отключает это).
-- «Всего реплик» считается по сообщениям пользователя: несколько чанков с вложениями и одинаковым `createTime` склеиваются в одно сообщение.
-- PDF на сотни страниц собирается несколько секунд и требует памяти пропорционально размеру архива.
+- The standard mode loses unique code and formulas from model responses; use the extended mode for technical conversations.
+- Attachments (images, documents) live on Google Drive; the JSON only carries identifiers.
+- Timestamps in the JSON are UTC. By default the tool converts them to local time (`--utc` disables this).
+- "Total turns" counts user messages: several chunks with attachments and the same `createTime` are merged into one message. This is why the number can be lower than the raw chunk count.
+- A 500-page PDF takes a few seconds to build and memory proportional to the archive size.
 
-## Разработка и тесты
+## Development and tests
 
 ```bash
 pip install -e ".[dev]"
 pytest
 ```
 
-Тесты используют синтетический чат из `tests/fixtures/` — никаких личных данных.
+The tests use a synthetic chat from `tests/fixtures/` — no personal data.
 
-## Лицензия
+## License
 
-MIT. См. [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
+
+## Citation
+
+If you use this tool in your work or writing, please cite it:
+
+```bibtex
+@misc{google_ai_studio_chat_compressor2026,
+  title  = {Google AI Studio Chat Compressor: compressing long LLM conversations into compact archives},
+  author = {Ivan Kholodilo},
+  year   = {2026},
+  url    = {https://github.com/Icold21/google-ai-studio-chat-compressor}
+}
+```

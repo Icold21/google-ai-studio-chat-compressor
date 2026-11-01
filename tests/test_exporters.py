@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from chat_compressor.exporters import MarkdownExporter, PdfExporter
+from chat_compressor.i18n import set_language
 from chat_compressor.models import LayoutOptions
 from chat_compressor.parser import load_chat
 
@@ -12,10 +13,10 @@ FIXTURE = Path(__file__).parent / "fixtures" / "sample_chat.json"
 
 SUMMARIES = {
     1: (
-        "1. Thinking trajectory: аналитик фиксирует запрос и уходит от общих советов.\n"
-        "2. Response summary: предложены три блока недели.\n"
-        "3. Key quotes: «работа, восстановление и один свободный вечер».\n"
-        "4. Model intent: дать структуру без давления."
+        "1. Thinking trajectory: the analyst records the request and avoids generic advice.\n"
+        "2. Response summary: three blocks of the week were proposed.\n"
+        "3. Key quotes: “work, recovery and one free evening”.\n"
+        "4. Model intent: give structure without pressure."
     ),
 }
 
@@ -27,9 +28,9 @@ def archive():
 
 def _layout(mode: str) -> LayoutOptions:
     return LayoutOptions(
-        user_name="Тестовый Пользователь",
-        assistant_name="Тестовый Ассистент",
-        title="Тестовый архив",
+        user_name="Test User",
+        assistant_name="Test Assistant",
+        title="Test archive",
         analyst_label="Test Model • 8k context",
         mode=mode,
     )
@@ -43,7 +44,7 @@ def test_markdown_extended(archive, tmp_path):
     )
 
     text = target.read_text(encoding="utf-8")
-    assert "[Participants]: Тестовый Пользователь & Тестовый Ассистент" in text
+    assert "[Participants]: Test User & Test Assistant" in text
     assert "[Total turns]: 3" in text
     assert "[RESPONSE_SUMMARY • Test Model • 8k context]" in text
     assert "Thinking trajectory" in text
@@ -60,6 +61,17 @@ def test_markdown_standard_uses_placeholder(archive, tmp_path):
     text = target.read_text(encoding="utf-8")
     assert "`[RESPONSE]`" in text
     assert "RESPONSE_SUMMARY" not in text
+
+
+def test_markdown_russian_labels(archive, tmp_path):
+    set_language("ru")
+    main, finale = archive.split_finale(0)
+    target = tmp_path / "archive.md"
+    MarkdownExporter(_layout("standard")).export(archive, main, finale, {}, target)
+
+    text = target.read_text(encoding="utf-8")
+    assert "Структура архива" in text
+    assert "_(сообщение без текста / медиавложение)_" in text
 
 
 def test_pdf_is_created(archive, tmp_path):
@@ -85,8 +97,8 @@ def test_pdf_handles_special_characters(archive, tmp_path):
     from chat_compressor.models import Turn
 
     turn = Turn(
-        user_text="Формула: a < b & c > d\n\n<i>не тег</i>",
-        model_text="Ответ с символом & и <скобками>",
+        user_text="Formula: a < b & c > d\n\n<i>not a tag</i>",
+        model_text="A response with & and <brackets>",
     )
     target = tmp_path / "special.pdf"
     PdfExporter(_layout("standard")).export(archive, [turn], [], {}, target)

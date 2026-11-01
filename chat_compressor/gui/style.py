@@ -1,6 +1,10 @@
-"""Светлая и тёмная темы оформления GUI."""
+"""Light and dark themes for the GUI."""
 
 from __future__ import annotations
+
+from pathlib import Path
+
+from PyQt6.QtGui import QColor, QPalette
 
 LIGHT = {
     "bg": "#F6F8FC",
@@ -14,6 +18,7 @@ LIGHT = {
     "success": "#137333",
     "danger": "#C5221F",
     "field": "#FFFFFF",
+    "on_accent": "#FFFFFF",
 }
 
 DARK = {
@@ -28,21 +33,54 @@ DARK = {
     "success": "#81C995",
     "danger": "#F28B82",
     "field": "#2A2B2E",
+    "on_accent": "#17181A",
 }
 
 
 def is_dark_palette(palette) -> bool:
-    """Определяет тёмную тему по системной палитре."""
+    """Detect a dark system theme from the current palette."""
     try:
-        from PyQt6.QtGui import QPalette
-
         return palette.color(QPalette.ColorRole.Window).lightness() < 128
     except Exception:  # noqa: BLE001
         return False
 
 
+def _dark_palette() -> QPalette:
+    c = DARK
+    palette = QPalette()
+    roles = {
+        QPalette.ColorRole.Window: c["bg"],
+        QPalette.ColorRole.WindowText: c["text"],
+        QPalette.ColorRole.Base: c["card"],
+        QPalette.ColorRole.AlternateBase: c["field"],
+        QPalette.ColorRole.ToolTipBase: c["card"],
+        QPalette.ColorRole.ToolTipText: c["text"],
+        QPalette.ColorRole.Text: c["text"],
+        QPalette.ColorRole.Button: c["field"],
+        QPalette.ColorRole.ButtonText: c["text"],
+        QPalette.ColorRole.BrightText: "#FFFFFF",
+        QPalette.ColorRole.Highlight: c["accent"],
+        QPalette.ColorRole.HighlightedText: "#17181A",
+        QPalette.ColorRole.PlaceholderText: c["muted"],
+    }
+    for role, value in roles.items():
+        palette.setColor(role, QColor(value))
+    return palette
+
+
+def apply_theme(app, dark: bool) -> None:
+    """Apply both the palette (for popups) and the stylesheet."""
+    if dark:
+        app.setPalette(_dark_palette())
+    else:
+        app.setPalette(app.style().standardPalette())
+    app.setStyleSheet(stylesheet(dark))
+
+
 def stylesheet(dark: bool = False) -> str:
     c = DARK if dark else LIGHT
+    assets = Path(__file__).parent / "assets"
+    check_icon = (assets / ("check-dark.svg" if dark else "check-light.svg")).as_posix()
     return f"""
     QWidget {{
         background-color: {c['bg']};
@@ -52,6 +90,12 @@ def stylesheet(dark: bool = False) -> str:
     QScrollArea, QScrollArea > QWidget > QWidget {{
         background: transparent;
         border: none;
+    }}
+    QLabel, QCheckBox, QRadioButton {{
+        background: transparent;
+    }}
+    QWidget#plain {{
+        background: transparent;
     }}
     QLabel#title {{
         font-size: 22px;
@@ -98,7 +142,7 @@ def stylesheet(dark: bool = False) -> str:
         border-radius: 7px;
         padding: 6px 8px;
         selection-background-color: {c['accent']};
-        selection-color: #FFFFFF;
+        selection-color: {c['on_accent']};
         min-height: 20px;
     }}
     QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
@@ -111,6 +155,14 @@ def stylesheet(dark: bool = False) -> str:
     QComboBox::drop-down {{
         border: none;
         width: 20px;
+    }}
+    QComboBox QAbstractItemView {{
+        background-color: {c['card']};
+        color: {c['text']};
+        border: 1px solid {c['border']};
+        selection-background-color: {c['accent']};
+        selection-color: {c['on_accent']};
+        outline: none;
     }}
     QPushButton {{
         background-color: {c['field']};
@@ -129,7 +181,7 @@ def stylesheet(dark: bool = False) -> str:
     QPushButton#primary {{
         background-color: {c['accent']};
         border: 1px solid {c['accent']};
-        color: #FFFFFF;
+        color: {c['on_accent']};
         font-weight: 600;
         padding: 9px 22px;
     }}
@@ -167,14 +219,39 @@ def stylesheet(dark: bool = False) -> str:
         padding: 6px;
     }}
     QCheckBox, QRadioButton {{
-        spacing: 10px;
+        spacing: 8px;
     }}
-    QCheckBox::indicator, QRadioButton::indicator {{
+    QCheckBox::indicator {{
+        width: 16px;
+        height: 16px;
+        border: 1px solid {c['border']};
+        border-radius: 4px;
+        background-color: {c['field']};
+    }}
+    QCheckBox::indicator:hover {{
+        border-color: {c['accent']};
+    }}
+    QCheckBox::indicator:checked {{
+        border: 1px solid {c['accent']};
+        background-color: {c['accent']};
+        image: url("{check_icon}");
+    }}
+    QRadioButton::indicator {{
         width: 15px;
         height: 15px;
     }}
-    QSplitter::handle {{
-        background-color: {c['border']};
+    QScrollBar:vertical {{
+        background: transparent;
+        width: 10px;
+        margin: 2px;
+    }}
+    QScrollBar::handle:vertical {{
+        background: {c['border']};
+        border-radius: 5px;
+        min-height: 24px;
+    }}
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+        height: 0;
     }}
     QToolTip {{
         background-color: {c['card']};

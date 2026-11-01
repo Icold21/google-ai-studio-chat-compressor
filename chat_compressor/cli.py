@@ -1,4 +1,4 @@
-"""Интерфейс командной строки."""
+"""Command-line interface."""
 
 from __future__ import annotations
 
@@ -8,13 +8,14 @@ from pathlib import Path
 
 from . import __version__
 from .errors import BuildCancelled
+from .i18n import set_language, t
 from .models import LayoutOptions, OllamaConfig
 from .parser import ChatParseError, format_datetime
 from .pipeline import BuildConfig, ChatCompressorPipeline, ProgressReporter, probe_chat
 
 
 def _configure_console() -> None:
-    """На Windows консоль может быть в cp1251 — переключаем на UTF-8."""
+    """Windows consoles may use cp1251 — switch the streams to UTF-8."""
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
@@ -26,55 +27,48 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="chat-compressor",
         description=(
-            "Сжимает длинный чат Google AI Studio в PDF или Markdown. "
-            "Стандартный режим заменяет ответы заглушками, расширенный — "
-            "строит мета-саммари локальной моделью через Ollama."
+            "Compress a long Google AI Studio conversation into PDF or Markdown. "
+            "The standard mode replaces responses with placeholders; the extended "
+            "mode builds meta-summaries with a local Ollama model."
         ),
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("--version", action="version", version=__version__)
 
-    source = parser.add_argument_group("источник и результат")
-    source.add_argument("-i", "--input", required=False, help="JSON-файл чата из Google AI Studio")
-    source.add_argument("-o", "--output", help="Базовый путь результата (по умолчанию <чат>_archive.pdf)")
-    source.add_argument(
-        "--formats",
-        default="pdf",
-        help="Форматы через запятую: pdf, md",
-    )
-    source.add_argument("--finale", type=int, default=2, help="Сколько последних реплик вынести в финал")
-    source.add_argument("--cache", help="Путь к кэшу саммари")
-    source.add_argument("--no-cache", action="store_true", help="Не читать и не писать кэш")
+    source = parser.add_argument_group("source and output")
+    source.add_argument("-i", "--input", required=False, help="chat JSON file from Google AI Studio")
+    source.add_argument("-o", "--output", help="base output path (default: <chat>_archive.pdf)")
+    source.add_argument("--formats", default="pdf", help="comma-separated formats: pdf, md")
+    source.add_argument("--finale", type=int, default=2, help="how many trailing turns go to the finale")
+    source.add_argument("--cache", help="path to the summary cache")
+    source.add_argument("--no-cache", action="store_true", help="do not read or write the cache")
 
-    mode = parser.add_argument_group("режим")
+    mode = parser.add_argument_group("mode")
     mode.add_argument("--mode", choices=("standard", "extended"), default="standard")
     mode.add_argument("--ollama-url", default="http://localhost:11434")
-    mode.add_argument("--model", default="qwen3.5:4b", help="Модель Ollama для расширенного режима")
-    mode.add_argument("--num-ctx", type=int, default=8192, help="Размер контекста модели")
+    mode.add_argument("--model", default="qwen3.5:4b", help="Ollama model for the extended mode")
+    mode.add_argument("--num-ctx", type=int, default=8192, help="model context size")
     mode.add_argument("--temperature", type=float, default=0.2)
-    mode.add_argument("--num-predict", type=int, default=600, help="Лимит токенов ответа аналитика")
+    mode.add_argument("--num-predict", type=int, default=600, help="analyst response limit in tokens")
     mode.add_argument(
         "--think",
         action="store_true",
-        help="Разрешить модели рассуждать перед ответом (по умолчанию thinking выключен)",
+        help="allow the analyst model to reason before answering (thinking is off by default)",
     )
 
-    archive = parser.add_argument_group("оформление архива")
-    archive.add_argument("--user-name", default="Пользователь")
-    archive.add_argument("--assistant-name", default="Ассистент")
-    archive.add_argument("--title", help="Заголовок архива (по умолчанию — имя файла чата)")
-    archive.add_argument("--analyst", help="Подпись аналитика (по умолчанию — модель и контекст)")
+    archive = parser.add_argument_group("archive layout")
+    archive.add_argument("--user-name", default="User")
+    archive.add_argument("--assistant-name", default="Assistant")
+    archive.add_argument("--title", help="archive title (default: the chat file name)")
+    archive.add_argument("--analyst", help="analyst signature (default: model name and context)")
 
-    extra = parser.add_argument_group("дополнительно")
-    extra.add_argument("--stats", action="store_true", help="Только показать статистику файла")
-    extra.add_argument("--list-models", action="store_true", help="Показать модели, установленные в Ollama")
-    extra.add_argument("--quiet", action="store_true", help="Не печатать журнал сборки")
-    extra.add_argument(
-        "--utc",
-        action="store_true",
-        help="Показывать время в UTC, а не в локальном часовом поясе",
-    )
-    extra.add_argument("--gui", action="store_true", help="Открыть графический интерфейс")
+    extra = parser.add_argument_group("misc")
+    extra.add_argument("--stats", action="store_true", help="only print file statistics")
+    extra.add_argument("--list-models", action="store_true", help="list models installed in Ollama")
+    extra.add_argument("--quiet", action="store_true", help="do not print the build log")
+    extra.add_argument("--utc", action="store_true", help="show UTC instead of local time")
+    extra.add_argument("--lang", choices=("en", "ru"), default="en", help="language of messages and the archive")
+    extra.add_argument("--gui", action="store_true", help="open the graphical interface")
     return parser
 
 
@@ -82,28 +76,28 @@ def _print_stats(path: Path, *, to_local: bool = True) -> int:
     try:
         archive = probe_chat(path, to_local=to_local)
     except ChatParseError as exc:
-        print(f"Ошибка: {exc}", file=sys.stderr)
+        print(f"Error: {exc}", file=sys.stderr)
         return 1
 
     stats = archive.stats
-    print("═" * 68)
-    print("  СТАТИСТИКА ЧАТА")
-    print("═" * 68)
-    print(f"  Файл          : {path}")
-    print(f"  Размер        : {archive.source_size / 1024 / 1024:.2f} МБ")
-    print(f"  Модель        : {archive.model}")
-    print(f"  Реплик        : {archive.turn_count}")
-    print(f"  Первое сообщение: {format_datetime(archive.start_time)}")
-    print(f"  Последнее     : {format_datetime(archive.end_time)}")
-    print("─" * 68)
-    print(f"  Input tokens  : {stats.input_tokens:,}")
-    print(f"  Output tokens : {stats.output_tokens:,}")
+    print("=" * 68)
+    print("  CHAT STATISTICS")
+    print("=" * 68)
+    print(f"  File            : {path}")
+    print(f"  Size            : {archive.source_size / 1024 / 1024:.2f} MB")
+    print(f"  Model           : {archive.model}")
+    print(f"  Turns           : {archive.turn_count}")
+    print(f"  First message   : {format_datetime(archive.start_time)}")
+    print(f"  Last message    : {format_datetime(archive.end_time)}")
+    print("-" * 68)
+    print(f"  Input tokens    : {stats.input_tokens:,}")
+    print(f"  Output tokens   : {stats.output_tokens:,}")
     if stats.thinking_tokens:
-        print(f"  Thinking      : {stats.thinking_tokens:,}")
-    print(f"  Total tokens  : {stats.total_tokens:,}")
+        print(f"  Thinking tokens : {stats.thinking_tokens:,}")
+    print(f"  Total tokens    : {stats.total_tokens:,}")
     if archive.system_instruction:
-        print(f"  Системная инструкция: {len(archive.system_instruction)} символов")
-    print("═" * 68)
+        print(f"  System instruction: {len(archive.system_instruction)} chars")
+    print("=" * 68)
     return 0
 
 
@@ -122,7 +116,7 @@ def _make_progress(quiet: bool):
 
     bar = tqdm(
         total=100,
-        desc="Сборка",
+        desc="Build",
         unit="%",
         dynamic_ncols=True,
         leave=True,
@@ -137,6 +131,7 @@ def _make_progress(quiet: bool):
 
     def report_log(message: str) -> None:
         bar.write(message)
+
     def close() -> None:
         bar.n = 100
         bar.refresh()
@@ -148,17 +143,18 @@ def _make_progress(quiet: bool):
 def main(argv: list[str] | None = None) -> int:
     _configure_console()
     args = build_parser().parse_args(argv)
+    set_language(args.lang)
 
     if args.gui:
         try:
             from .gui.app import main as gui_main
         except ImportError as exc:
             print(
-                "Ошибка: для графического интерфейса нужен PyQt6. "
-                "Установите его командой `pip install PyQt6`.",
+                "Error: the graphical interface requires PyQt6. "
+                "Install it with `pip install PyQt6`.",
                 file=sys.stderr,
             )
-            print(f"Подробности: {exc}", file=sys.stderr)
+            print(f"Details: {exc}", file=sys.stderr)
             return 1
         return gui_main()
 
@@ -177,18 +173,18 @@ def main(argv: list[str] | None = None) -> int:
         try:
             models = OllamaClient(ollama).list_models()
         except OllamaError as exc:
-            print(f"Ошибка: {exc}", file=sys.stderr)
+            print(f"Error: {exc}", file=sys.stderr)
             return 1
-        print("\n".join(models) if models else "В Ollama нет установленных моделей.")
+        print("\n".join(models) if models else "No models installed in Ollama.")
         return 0
 
     if not args.input:
-        print("Ошибка: укажите файл чата через --input (или запустите с --gui).", file=sys.stderr)
+        print("Error: specify a chat file with --input (or run with --gui).", file=sys.stderr)
         return 2
 
     input_path = Path(args.input).expanduser()
     if not input_path.is_file():
-        print(f"Ошибка: файл не найден — {input_path}", file=sys.stderr)
+        print(f"Error: file not found — {input_path}", file=sys.stderr)
         return 1
 
     if args.stats:
@@ -220,6 +216,7 @@ def main(argv: list[str] | None = None) -> int:
         cache_path=Path(args.cache).expanduser() if args.cache else None,
         use_cache=not args.no_cache,
         to_local=not args.utc,
+        language=args.lang,
     )
 
     report_log, report_progress, close = _make_progress(args.quiet)
@@ -228,31 +225,33 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = ChatCompressorPipeline(config, reporter).run()
     except BuildCancelled:
-        print("\nСборка отменена. Готовые саммари остались в кэше.", file=sys.stderr)
+        print("\nBuild cancelled. Finished summaries remain in the cache.", file=sys.stderr)
         return 130
     except (ChatParseError, OSError, ValueError) as exc:
-        print(f"\nОшибка: {exc}", file=sys.stderr)
+        print(f"\nError: {exc}", file=sys.stderr)
         return 1
     except Exception as exc:  # noqa: BLE001
-        print(f"\nОшибка: {exc}", file=sys.stderr)
+        print(f"\nError: {exc}", file=sys.stderr)
         return 1
     finally:
         close()
 
     print()
-    print("═" * 68)
-    print("  ГОТОВО")
-    print("═" * 68)
+    print("=" * 68)
+    print("  DONE")
+    print("=" * 68)
     for path in result.outputs:
         print(f"  ✓ {path}")
-    print(f"  Реплик: {result.archive.turn_count} • время: {result.duration_seconds:.1f} с")
+    print(
+        f"  Turns: {result.archive.turn_count} • "
+        f"time: {result.duration_seconds:.1f} s"
+    )
     if result.generated_summaries or result.cached_summaries:
         print(
-            f"  Саммари: {result.generated_summaries} новых, "
-            f"{result.cached_summaries} из кэша"
+            f"  Summaries: {result.generated_summaries} new, "
+            f"{result.cached_summaries} cached"
         )
     if result.failed_summaries:
-        print(f"  Не удалось: {len(result.failed_summaries)} реплик")
-    print("═" * 68)
+        print(f"  Failed: {len(result.failed_summaries)} turns")
+    print("=" * 68)
     return 0
-

@@ -1,4 +1,4 @@
-"""Запуск графического интерфейса двойным кликом.
+"""Launch the graphical interface by double-clicking this file.
 
     python app.py
 """

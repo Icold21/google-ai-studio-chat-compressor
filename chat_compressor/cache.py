@@ -1,21 +1,21 @@
-"""Кэш саммари.
+"""Summary cache.
 
-Саммари — самая долгая часть работы (локальная LLM на 500+ реплик), поэтому
-результаты сохраняются после каждой успешной генерации. Кэш можно прервать в
-любой момент и продолжить с того же места.
+Summaries are the slowest part of the pipeline (a local LLM over hundreds of
+turns), so every successful result is persisted immediately. An interrupted run
+can be resumed from the same place.
 
-Формат файла (версия 2)::
+File format (version 2)::
 
     {
       "version": 2,
-      "prompt_version": 2,
+      "prompt_version": 4,
       "model": "qwen3.5:4b",
       "turns": {
         "1": {"hash": "9f1c...", "summary": "1. Thinking trajectory: ..."}
       }
     }
 
-Старые кэши вида ``{"1": "текст"}`` тоже читаются — они считаются доверенными.
+Legacy caches of the form ``{"1": "text"}`` are still readable and trusted.
 """
 
 from __future__ import annotations
@@ -29,9 +29,11 @@ from typing import Any
 
 CACHE_VERSION = 2
 
+_ERROR_PREFIXES = ("(ошибка", "(error", "(generation error")
+
 
 def fingerprint(*parts: Any) -> str:
-    """Стабильный короткий хеш содержимого реплики и параметров генерации."""
+    """Stable short hash of a turn's content and generation settings."""
     hasher = hashlib.sha1()
     for part in parts:
         hasher.update(str(part).encode("utf-8", errors="replace"))
@@ -40,7 +42,7 @@ def fingerprint(*parts: Any) -> str:
 
 
 class SummaryCache:
-    """Хранилище саммари с атомарной записью на диск."""
+    """Summary storage with atomic writes."""
 
     def __init__(self, path: str | Path | None) -> None:
         self.path = Path(path) if path else None
@@ -49,7 +51,7 @@ class SummaryCache:
         self.model: str | None = None
         self.prompt_version: int | None = None
 
-    # -- чтение / запись ----------------------------------------------------
+    # -- read / write -------------------------------------------------------
 
     def load(self) -> "SummaryCache":
         if not self.path or not self.path.exists():
@@ -70,7 +72,7 @@ class SummaryCache:
             self.model = raw.get("model")
             self.prompt_version = raw.get("prompt_version")
         else:
-            # Старый плоский формат: {"1": "саммари", ...}
+            # Legacy flat format: {"1": "summary", ...}
             self._legacy = True
             self._turns = {
                 str(key): {"hash": None, "summary": str(value)}
@@ -100,7 +102,7 @@ class SummaryCache:
             "turns": self._turns,
         }
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        # Атомарная запись: не оставляем полупустой файл при прерывании.
+        # Atomic write: never leave a half-written file on interruption.
         handle = tempfile.NamedTemporaryFile(
             "w",
             encoding="utf-8",
@@ -117,18 +119,18 @@ class SummaryCache:
             Path(handle.name).unlink(missing_ok=True)
             raise
 
-    # -- доступ -------------------------------------------------------------
+    # -- access -------------------------------------------------------------
 
     def get(self, index: int, content_hash: str | None = None) -> str | None:
         entry = self._turns.get(str(index))
         if not entry:
             return None
         summary = (entry.get("summary") or "").strip()
-        if not summary or summary.startswith("(Ошибка"):
+        if not summary or summary.lower().startswith(_ERROR_PREFIXES):
             return None
         stored_hash = entry.get("hash")
         if content_hash and stored_hash and stored_hash != content_hash:
-            # Реплика изменилась — саммари устарело.
+            # The turn changed, the summary is stale.
             return None
         return summary
 
@@ -139,7 +141,7 @@ class SummaryCache:
         return self.get(index, content_hash) is not None
 
     def prune(self, keep: int) -> None:
-        """Удаляет записи за пределами текущего количества реплик."""
+        """Drop entries beyond the current number of turns."""
         for key in [key for key in self._turns if not key.isdigit() or int(key) > keep]:
             del self._turns[key]
 
