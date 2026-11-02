@@ -83,6 +83,18 @@ class OllamaClient:
                 names.append(str(name))
         return sorted(names, key=str.lower)
 
+    def supports_thinking(self, timeout: float = 10.0) -> bool:
+        """Return True when the model advertises the ``thinking`` capability."""
+        try:
+            with self._open(
+                "/api/show", {"model": self.config.model}, timeout=timeout
+            ) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except OllamaError:
+            return False
+        capabilities = payload.get("capabilities") or []
+        return "thinking" in capabilities or bool(payload.get("thinking"))
+
     # -- generation ---------------------------------------------------------
 
     def generate(
@@ -93,11 +105,19 @@ class OllamaClient:
         cancel: threading.Event | None = None,
     ) -> str:
         """Run a single request and return the response text."""
+        thinking = bool(self.config.think)
+        # Ollama counts thinking tokens towards num_predict. When thinking is
+        # enabled, reserve a separate budget for it so the visible response
+        # still gets the full num_predict limit.
+        total_predict = int(self.config.num_predict)
+        if thinking:
+            total_predict += max(0, int(self.config.thinking_budget))
+
         options: dict[str, Any] = {
             "num_ctx": int(self.config.num_ctx),
             "temperature": float(self.config.temperature),
             "top_p": float(self.config.top_p),
-            "num_predict": int(self.config.num_predict),
+            "num_predict": total_predict,
         }
         payload: dict[str, Any] = {
             "model": self.config.model,
@@ -130,6 +150,8 @@ class OllamaClient:
     ) -> str:
         chunks: list[str] = []
         thoughts: list[str] = []
+        answer_pieces = 0
+        thinking = bool(self.config.think)
         with self._open("/api/generate", payload, timeout=self.config.timeout) as response:
             for raw_line in response:
                 if cancel is not None and cancel.is_set():
@@ -146,6 +168,12 @@ class OllamaClient:
                 piece = event.get("response") or ""
                 if piece:
                     chunks.append(piece)
+                    answer_pieces += 1
+                    # With thinking enabled the stream starts with reasoning.
+                    # Enforce num_predict on the visible answer only, so the
+                    # thinking prefix does not eat the response budget.
+                    if thinking and answer_pieces >= int(self.config.num_predict):
+                        break
                 thought = event.get("thinking") or ""
                 if thought:
                     thoughts.append(thought)

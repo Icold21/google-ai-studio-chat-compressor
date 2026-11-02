@@ -158,9 +158,14 @@ class Summarizer:
         self.cancel = cancel
         self.client = client or OllamaClient(config)
         self.system_prompt = build_system_prompt(layout, finale_context)
-        # Reserve room for the model's answer and the system prompt.
+        # Reserve room for the model's answer and the system prompt. When
+        # thinking is enabled an extra budget is reserved for the reasoning
+        # prefix, so it does not squeeze the visible response.
+        generation_budget = config.num_predict
+        if config.think:
+            generation_budget += max(0, config.thinking_budget)
         self.budget_tokens = max(
-            config.num_ctx - config.num_predict - estimate_tokens(self.system_prompt) - 128,
+            config.num_ctx - generation_budget - estimate_tokens(self.system_prompt) - 128,
             256,
         )
 

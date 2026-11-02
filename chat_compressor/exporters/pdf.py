@@ -446,7 +446,7 @@ class PdfExporter:
         story.append(self._guide_table(styles))
         story.append(Spacer(1, 6))
 
-        if archive.system_instruction:
+        if archive.system_instruction and self.layout.include_system_instruction:
             story.append(self._system_instruction_box(archive.system_instruction, styles))
             story.append(Spacer(1, 6))
 

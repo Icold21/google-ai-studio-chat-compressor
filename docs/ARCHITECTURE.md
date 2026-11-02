@@ -71,7 +71,9 @@ The format is repeated at the end of the system prompt: small models follow the 
 
 ### 6. Thinking is off by default
 
-Recent Ollama models (for example `qwen3.5:4b`) support a reasoning mode. If it is not disabled, the whole `num_predict` budget goes into `thinking` and `response` stays empty. The client explicitly sends `think: false`; `--think` turns reasoning back on.
+Recent Ollama models (for example `qwen3.5:4b`) support a reasoning mode. If it is not disabled, the whole `num_predict` budget goes into `thinking` and `response` stays empty. The client explicitly sends `think: false`; `--think` turns reasoning back on. The GUI enables the checkbox only when `/api/show` reports the `thinking` capability for the selected model.
+
+When thinking is on, `num_predict` applies to the visible answer after the thinking prefix. The client requests an extra reasoning budget (`thinking_budget`, 2048 tokens by default), streams the response and stops once the answer itself reaches `num_predict`; the summarizer reserves that extra budget when it computes the prompt size.
 
 ### 7. Cancellation and progress
 
@@ -89,6 +91,10 @@ Generation is read as a stream of NDJSON lines. A `threading.Event` is checked b
 `i18n.py` uses English strings as keys and keeps a Russian dictionary. The language is global for the process because it affects both the UI and the archive protocol labels. `set_language()` is called at startup and whenever the selector changes; the build pipeline also receives the language in `BuildConfig` so a library user gets deterministic output.
 
 The GUI keeps a registry of translatable widgets and re-applies texts on language change. Themes are applied at the application level: a QPalette (for popups) plus a stylesheet generated from the palette dictionary. Checkbox indicators use two SVG assets so the check mark stays readable on both backgrounds.
+
+### 10. Protocol bias is explicit
+
+The system instruction and the final `[MODEL_SELF_INSTRUCTION]` block are not neutral: they can override the tone and role that the dialogue has built. Both are therefore optional. `LayoutOptions.include_system_instruction` drops the system prompt from the PDF, and `finale_turns = 0` removes the final message. The GUI exposes both controls and the README explains when to use them.
 
 ## Extension points
 

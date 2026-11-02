@@ -4,7 +4,7 @@
 
 When Gemini's context window fills up, the chat has to be moved to a new session. Copying megabytes of verbose answers by hand makes no sense: in a continuous conversation, the user's requests already carry a compressed summary of the previous answers. This tool extracts that chain, optionally condenses every model response with a local LLM through [Ollama](https://ollama.com/), and produces a compact, readable archive.
 
-![GUI](docs/screenshot-gui-en.png)
+![GUI](docs/screenshot-gui-light.png)
 
 - **Fast:** the standard mode builds an archive in seconds and needs no external models.
 - **Deep:** the extended mode turns every response into a four-layer meta-summary (thinking trajectory, facts, quotes, intent).
@@ -13,6 +13,7 @@ When Gemini's context window fills up, the chat has to be moved to a new session
 - **Resumable:** summaries are cached after every turn, so an interrupted run continues where it stopped.
 - **Bilingual:** English and Russian UI; the archive protocol labels follow the selected language.
 - **Two skins:** light and dark themes.
+- **Bias-aware:** the system prompt and the final self-message can be excluded — they steer a reader model far more than the dialogue itself.
 - **GUI and CLI:** both are thin shells over the same pipeline.
 
 ## Contents
@@ -86,7 +87,7 @@ What the window offers:
 Settings are remembered between launches.
 
 <p align="center">
-  <img src="docs/screenshot-dark-en.png" alt="Dark theme" width="820">
+  <img src="docs/screenshot-gui-dark.png" alt="Dark theme" width="820">
 </p>
 
 ## Command line
@@ -112,9 +113,10 @@ Useful flags:
 | `-o, --output` | base output path; the format follows the extension |
 | `--formats pdf,md` | which files to build |
 | `--mode standard\|extended` | compression mode |
-| `--finale N` | number of trailing turns kept uncut |
+| `--finale N` | number of trailing turns kept uncut (`0` disables the final message) |
 | `--cache PATH` | summary cache location |
 | `--no-cache` | ignore the cache |
+| `--no-system-instruction` | omit the original system prompt from the PDF |
 | `--utc` | show UTC instead of local time |
 | `--lang en\|ru` | language of messages and of the archive |
 | `--stats` | print file statistics only |
@@ -147,6 +149,8 @@ Structural headings stay in English, while the body is written in the selected l
 
 If a turn does not fit into the context, it is trimmed with both the head and the tail preserved. The analyst response budget is set by `--num-predict` (600 tokens by default).
 
+The **Allow the analyst model to think** checkbox is enabled only when the selected model advertises the `thinking` capability (for example, `qwen3.5:4b`). When it is on, the response limit applies to the visible answer *after* the thinking prefix: a separate reasoning budget is reserved, so thinking does not eat the summary length.
+
 ## Archive formats
 
 ### PDF
@@ -164,6 +168,17 @@ If a turn does not fit into the context, it is trimmed with both the head and th
 - metadata in the header and semantic tags such as `[RESPONSE_SUMMARY • …]`, `[THINKING]`, `[MODEL_SELF_INSTRUCTION]`;
 - an Obsidian callout with the archive structure;
 - ready to be attached to a model as external context.
+
+## Protocol bias: the system prompt and the final message
+
+The original system instruction and the final `[MODEL_SELF_INSTRUCTION]` block are powerful steering tools — and that is exactly the risk. A reader model may follow those explicit instructions instead of the natural dynamics of the conversation, inheriting a role, tone or set of rules that the dialogue itself never established.
+
+For many archives the neutral chain of turns works better on its own. The tool lets you exclude both:
+
+- set **Final turns** to `0` (or use `--finale 0`) — the final self-message is not added;
+- uncheck **Include system instruction** (or use `--no-system-instruction`) — the original system prompt is not printed into the PDF.
+
+Keep them when transferring a role, style or persona is the main goal; drop them when you want the new session to read the history without being pushed into a pre-written character.
 
 ## Standalone executable
 

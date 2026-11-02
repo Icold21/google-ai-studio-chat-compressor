@@ -53,7 +53,10 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument(
         "--think",
         action="store_true",
-        help="allow the analyst model to reason before answering (thinking is off by default)",
+        help=(
+            "allow the analyst model to think before answering "
+            "(only for models with thinking support; the response limit applies after thinking)"
+        ),
     )
 
     archive = parser.add_argument_group("archive layout")
@@ -61,6 +64,11 @@ def build_parser() -> argparse.ArgumentParser:
     archive.add_argument("--assistant-name", default="Assistant")
     archive.add_argument("--title", help="archive title (default: the chat file name)")
     archive.add_argument("--analyst", help="analyst signature (default: model name and context)")
+    archive.add_argument(
+        "--no-system-instruction",
+        action="store_true",
+        help="omit the original system instruction from the PDF (it can strongly steer a reader model)",
+    )
 
     extra = parser.add_argument_group("misc")
     extra.add_argument("--stats", action="store_true", help="only print file statistics")
@@ -205,6 +213,7 @@ def main(argv: list[str] | None = None) -> int:
         title=args.title or input_path.stem.replace("_", " "),
         analyst_label=args.analyst or "",
         mode=args.mode,
+        include_system_instruction=not args.no_system_instruction,
     )
     config = BuildConfig(
         input_path=input_path,

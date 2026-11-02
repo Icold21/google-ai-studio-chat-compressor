@@ -123,6 +123,14 @@ class ChatCompressorPipeline:
                     models=", ".join(models),
                 )
             )
+        if self.config.ollama.think and not client.supports_thinking():
+            raise OllamaError(
+                t(
+                    "Model “{model}” does not support thinking. "
+                    "Disable it or choose a model with the thinking capability.",
+                    model=self.config.ollama.model,
+                )
+            )
         return client
 
     # -- main scenario ------------------------------------------------------

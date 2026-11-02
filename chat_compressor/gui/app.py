@@ -38,7 +38,13 @@ from ..i18n import available_languages, get_language, set_language, t
 from ..models import BuildResult, LayoutOptions, OllamaConfig
 from ..pipeline import BuildConfig
 from .style import apply_theme, is_dark_palette
-from .worker import BuildThread, OllamaProbeThread, ProbeThread, describe_archive
+from .worker import (
+    BuildThread,
+    OllamaProbeThread,
+    ProbeThread,
+    ThinkingProbeThread,
+    describe_archive,
+)
 
 APP_TITLE = "Google AI Studio Chat Compressor"
 ORG = "Icold21"
@@ -55,7 +61,7 @@ class MainWindow(QMainWindow):
         self._dark = self._settings.value("theme", self._default_theme(), type=str) == "dark"
 
         self.setWindowTitle(APP_TITLE)
-        self.resize(1040, 900)
+        self.resize(1040, 920)
         self.setMinimumSize(880, 700)
         self.setAcceptDrops(True)
         self._apply_theme()
@@ -63,6 +69,8 @@ class MainWindow(QMainWindow):
         self._thread: BuildThread | None = None
         self._probe: ProbeThread | None = None
         self._ollama_probe: OllamaProbeThread | None = None
+        self._thinking_probe: ThinkingProbeThread | None = None
+        self._think_pref = False
         self._last_result: BuildResult | None = None
         self._last_output_dir: Path | None = None
         self._auto_output = ""
@@ -71,6 +79,11 @@ class MainWindow(QMainWindow):
         self._probe_timer.setSingleShot(True)
         self._probe_timer.setInterval(350)
         self._probe_timer.timeout.connect(self._probe_input)
+
+        self._thinking_timer = QTimer(self)
+        self._thinking_timer.setSingleShot(True)
+        self._thinking_timer.setInterval(400)
+        self._thinking_timer.timeout.connect(self._probe_thinking)
 
         self._build_ui()
         self._restore_settings()
@@ -141,7 +154,7 @@ class MainWindow(QMainWindow):
         central = QWidget(self)
         outer = QVBoxLayout(central)
         outer.setContentsMargins(20, 14, 20, 12)
-        outer.setSpacing(8)
+        outer.setSpacing(7)
 
         header = QHBoxLayout()
         title_block = QVBoxLayout()
@@ -210,7 +223,7 @@ class MainWindow(QMainWindow):
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setMaximumBlockCount(5000)
-        self.log.setFixedHeight(90)
+        self.log.setFixedHeight(64)
         outer.addWidget(self.log)
 
         buttons = QHBoxLayout()
@@ -274,9 +287,9 @@ class MainWindow(QMainWindow):
         self.ollama_box = QWidget()
         self.ollama_box.setObjectName("plain")
         grid = QGridLayout(self.ollama_box)
-        grid.setContentsMargins(0, 8, 0, 0)
+        grid.setContentsMargins(0, 6, 0, 0)
         grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(8)
+        grid.setVerticalSpacing(6)
 
         grid.addWidget(self._label("Ollama URL"), 0, 0)
         self.ollama_url = QLineEdit("http://localhost:11434")
@@ -297,6 +310,7 @@ class MainWindow(QMainWindow):
         model_row.addWidget(self.ollama_model, 1)
         model_row.addWidget(self.refresh_models_btn)
         model_widget = QWidget()
+        model_widget.setObjectName("plain")
         model_widget.setLayout(model_row)
         grid.addWidget(model_widget, 0, 4, 1, 2)
 
@@ -325,6 +339,19 @@ class MainWindow(QMainWindow):
             "Maximum number of tokens one meta-analysis card may take.",
         )
         grid.addWidget(self.num_predict, 1, 5)
+
+        self.think_check = self._check("Allow the analyst model to think")
+        self.think_check.setEnabled(False)
+        self.think_check.toggled.connect(self._remember_think)
+        self._tooltip(
+            self.think_check,
+            "Thinking is available only for models that advertise the capability. "
+            "When enabled, the response limit applies after the thinking prefix.",
+        )
+        grid.addWidget(self.think_check, 2, 0, 1, 6)
+
+        self.ollama_model.currentTextChanged.connect(self._schedule_thinking_probe)
+        self.ollama_url.editingFinished.connect(self._schedule_thinking_probe)
 
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(3, 1)
@@ -362,8 +389,8 @@ class MainWindow(QMainWindow):
         self.finale_spin.setValue(2)
         self._tooltip(
             self.finale_spin,
-            "How many trailing turns go to the final section verbatim, "
-            "including raw thinking.",
+            "How many trailing turns go to the final section verbatim, including raw thinking. "
+            "0 disables the final message, which can strongly bias a reader model.",
         )
         grid.addWidget(self.finale_spin, 1, 3)
 
@@ -378,6 +405,14 @@ class MainWindow(QMainWindow):
         formats_row.addSpacing(4)
         formats_row.addWidget(self.md_check)
         formats_row.addStretch(1)
+        self.system_check = self._check("Include system instruction")
+        self.system_check.setChecked(True)
+        self._tooltip(
+            self.system_check,
+            "The system prompt and the final self-instruction can strongly steer a reader "
+            "model. Consider excluding them and relying on the natural dynamics of the archive.",
+        )
+        formats_row.addWidget(self.system_check)
         grid.addLayout(formats_row, 2, 0, 1, 4)
 
         grid.setColumnStretch(1, 1)
@@ -452,6 +487,8 @@ class MainWindow(QMainWindow):
             self.info_label.setText(
                 t("No file selected. You can drag a JSON file into the window.")
             )
+        if self.radio_extended.isChecked():
+            self._schedule_thinking_probe()
 
     def _on_language_changed(self, index: int) -> None:
         code = self.language_combo.itemData(index) or "en"
@@ -488,6 +525,8 @@ class MainWindow(QMainWindow):
         (self.radio_extended if extended else self.radio_standard).setChecked(True)
         self.pdf_check.setChecked(s.value("format_pdf", True, type=bool))
         self.md_check.setChecked(s.value("format_md", False, type=bool))
+        self.system_check.setChecked(s.value("system_instruction", True, type=bool))
+        self._think_pref = s.value("think", False, type=bool)
         if not self.pdf_check.isChecked() and not self.md_check.isChecked():
             self.pdf_check.setChecked(True)
 
@@ -513,6 +552,8 @@ class MainWindow(QMainWindow):
         s.setValue("extended", self.radio_extended.isChecked())
         s.setValue("format_pdf", self.pdf_check.isChecked())
         s.setValue("format_md", self.md_check.isChecked())
+        s.setValue("system_instruction", self.system_check.isChecked())
+        s.setValue("think", self._think_pref)
         s.setValue("language", get_language())
         s.setValue("theme", "dark" if self._dark else "light")
         s.sync()
@@ -629,10 +670,54 @@ class MainWindow(QMainWindow):
                 t("Ollama is online"),
                 t("Available models:\n{models}", models=listing),
             )
+        self._schedule_thinking_probe()
 
     def _reset_ollama_button(self) -> None:
         self.refresh_models_btn.setEnabled(True)
         self.refresh_models_btn.setText(t("Check"))
+
+    def _remember_think(self, checked: bool) -> None:
+        if self.think_check.isEnabled():
+            self._think_pref = checked
+
+    def _schedule_thinking_probe(self, *args) -> None:
+        if not self.radio_extended.isChecked():
+            self.think_check.setEnabled(False)
+            return
+        self._thinking_timer.start()
+
+    def _probe_thinking(self) -> None:
+        if self._thinking_probe is not None and self._thinking_probe.isRunning():
+            return
+        model = self.ollama_model.currentText().strip()
+        if not model:
+            self.think_check.setEnabled(False)
+            self.think_check.setChecked(False)
+            return
+        self.think_check.setEnabled(False)
+        self.think_check.setToolTip(t("Checking thinking support…"))
+        thread = ThinkingProbeThread(
+            self.ollama_url.text().strip() or "http://localhost:11434", model
+        )
+        self._thinking_probe = thread
+        thread.resolved.connect(self._on_thinking_resolved)
+        thread.start()
+
+    def _on_thinking_resolved(self, supported: bool, message: str) -> None:
+        self.think_check.setEnabled(supported)
+        if supported:
+            self.think_check.setChecked(self._think_pref)
+            self.think_check.setToolTip(
+                t(
+                    "Thinking is available only for models that advertise the capability. "
+                    "When enabled, the response limit applies after the thinking prefix."
+                )
+            )
+        else:
+            self.think_check.setChecked(False)
+            self.think_check.setToolTip(
+                message or t("This model does not support thinking.")
+            )
 
     def _update_mode(self) -> None:
         extended = self.radio_extended.isChecked()
@@ -653,6 +738,10 @@ class MainWindow(QMainWindow):
                     "Best for narrative and mentoring conversations."
                 )
             )
+        if extended:
+            self._schedule_thinking_probe()
+        else:
+            self.think_check.setEnabled(False)
 
     # --------------------------------------------------------------- build
 
@@ -701,6 +790,7 @@ class MainWindow(QMainWindow):
             num_ctx=self.num_ctx.value(),
             temperature=self.temperature.value(),
             num_predict=self.num_predict.value(),
+            think=bool(self.think_check.isEnabled() and self.think_check.isChecked()),
         )
         cache_raw = self.cache_edit.text().strip()
         cache_path = Path(cache_raw).expanduser() if cache_raw else None
@@ -714,6 +804,7 @@ class MainWindow(QMainWindow):
                 assistant_name=assistant_name,
                 title=title,
                 mode=mode,
+                include_system_instruction=self.system_check.isChecked(),
             ),
             ollama=ollama,
             finale_turns=self.finale_spin.value(),

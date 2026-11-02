@@ -120,6 +120,13 @@ RU: dict[str, str] = {
     "Response limit": "Лимит ответа",
     "The model must be pulled beforehand: ollama pull <model>": "Модель должна быть скачана заранее: ollama pull <модель>",
     "Maximum number of tokens one meta-analysis card may take.": "Сколько токенов максимум может занять одна карточка мета-анализа.",
+    "Allow the analyst model to think": "Разрешить модели-аналитику рассуждать (thinking)",
+    "Thinking is available only for models that advertise the capability. When enabled, the response limit applies after the thinking prefix.": "Thinking доступен только у моделей, которые его поддерживают. Если включён, лимит ответа отсчитывается после префикса рассуждений.",
+    "This model does not support thinking.": "Эта модель не поддерживает thinking.",
+    "Checking thinking support…": "Проверяю поддержку thinking…",
+    "Include system instruction": "Включать системную инструкцию",
+    "The system prompt and the final self-instruction can strongly steer a reader model. Consider excluding them and relying on the natural dynamics of the archive.": "Системный промпт и финальное послание сильно смещают поведение модели-читателя. Попробуйте исключить их и опереться на естественную динамику архива.",
+    "Model “{model}” does not support thinking. Disable it or choose a model with the thinking capability.": "Модель «{model}» не поддерживает thinking. Отключите его или выберите модель с поддержкой рассуждений.",
     # -- archive ------------------------------------------------------------
     "User name": "Имя пользователя",
     "Assistant name": "Имя ассистента",
@@ -129,6 +136,7 @@ RU: dict[str, str] = {
     "e.g. Alex": "Например, Иван",
     "e.g. Assistant": "Например, Нейро-друг",
     "How many trailing turns go to the final section verbatim, including raw thinking.": "Сколько последних реплик вынести в финальный блок без сжатия — вместе с сырым thinking.",
+    "How many trailing turns go to the final section verbatim, including raw thinking. 0 disables the final message, which can strongly bias a reader model.": "Сколько последних реплик вынести в финальный блок без сжатия — вместе с сырым thinking. 0 отключает финальное послание, которое может сильно смещать поведение модели-читателя.",
     "Formats:": "Форматы:",
     # -- output -------------------------------------------------------------
     "Output file": "Файл вывода",

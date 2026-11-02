@@ -133,6 +133,7 @@ class LayoutOptions:
     subtitle: str = ""
     analyst_label: str = ""
     mode: str = "standard"  # "standard" | "extended"
+    include_system_instruction: bool = True
 
     @property
     def is_extended(self) -> bool:
@@ -152,6 +153,7 @@ class OllamaConfig:
     timeout: float = 300.0
     retries: int = 2
     think: bool | None = False
+    thinking_budget: int = 2048
     keep_alive: str = "10m"
 
     @property

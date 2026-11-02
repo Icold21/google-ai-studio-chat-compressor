@@ -125,7 +125,7 @@ def stylesheet(dark: bool = False) -> str:
         border: 1px solid {c['border']};
         border-radius: 10px;
         margin-top: 8px;
-        padding: 10px 10px 8px 10px;
+        padding: 8px 10px 6px 10px;
         font-weight: 600;
     }}
     QGroupBox::title {{

@@ -102,6 +102,43 @@ class OllamaProbeThread(QThread):
         self.resolved.emit(True, models, "")
 
 
+class ThinkingProbeThread(QThread):
+    """Asks Ollama whether the selected model supports the thinking capability."""
+
+    resolved = pyqtSignal(bool, str)
+
+    def __init__(self, url: str, model: str) -> None:
+        super().__init__()
+        self._url = url
+        self._model = model
+
+    def run(self) -> None:  # noqa: D401 - Qt method
+        from ..models import OllamaConfig
+        from ..ollama import OllamaClient, OllamaError
+
+        if not self._model:
+            self.resolved.emit(False, t("This model does not support thinking."))
+            return
+        client = OllamaClient(OllamaConfig(url=self._url, model=self._model))
+        if not client.is_available():
+            self.resolved.emit(
+                False,
+                t(
+                    "No connection to Ollama at {url}. "
+                    "Make sure the server is running (`ollama serve`).",
+                    url=self._url,
+                ),
+            )
+            return
+        try:
+            supported = client.supports_thinking()
+        except OllamaError as exc:
+            self.resolved.emit(False, str(exc))
+            return
+        message = "" if supported else t("This model does not support thinking.")
+        self.resolved.emit(supported, message)
+
+
 def describe_archive(archive: ChatArchive) -> str:
     """Short statistics block shown under the file picker."""
     stats = archive.stats
