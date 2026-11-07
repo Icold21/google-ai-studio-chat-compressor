@@ -85,8 +85,10 @@ What the window offers:
 - Ollama settings: URL, model with a "Check" button, context, temperature, response limit;
 - participant names, archive title, number of finale turns;
 - PDF and/or Markdown output, output path and cache path;
-- progress, log, stop button and "open folder";
+- progress, log, an explicit **Cancel build** button and "open folder";
 - language switch (English / Русский) and theme switch (light / dark) — both persisted.
+
+Build parameters and the language switch are locked while a build is running; the current run uses the settings captured at the moment you press **Build archive**.
 
 Settings are remembered between launches.
 

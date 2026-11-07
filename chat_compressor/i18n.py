@@ -150,6 +150,8 @@ RU: dict[str, str] = {
     # -- buttons / statuses -------------------------------------------------
     "Open folder": "Открыть папку",
     "Stop": "Остановить",
+    "Cancel build": "Отменить сборку",
+    "Stop the current build after the current turn": "Остановить текущую сборку после текущей реплики",
     "Build archive": "Собрать архив",
     "Ready": "Готов к работе",
     "Starting build…": "Запускаю сборку…",

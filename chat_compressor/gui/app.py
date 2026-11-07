@@ -71,6 +71,7 @@ class MainWindow(QMainWindow):
         self._ollama_probe: OllamaProbeThread | None = None
         self._thinking_probe: ThinkingProbeThread | None = None
         self._think_pref = False
+        self._busy = False
         self._last_result: BuildResult | None = None
         self._last_output_dir: Path | None = None
         self._auto_output = ""
@@ -230,9 +231,13 @@ class MainWindow(QMainWindow):
         self.open_folder_btn = self._button("Open folder")
         self.open_folder_btn.setEnabled(False)
         self.open_folder_btn.clicked.connect(self._open_folder)
-        self.cancel_btn = self._button("Stop", danger=True)
+        self.cancel_btn = self._button("Cancel build", danger=True)
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(self._cancel_build)
+        self._tooltip(
+            self.cancel_btn,
+            "Stop the current build after the current turn",
+        )
         self.start_btn = self._button("Build archive", primary=True)
         self.start_btn.clicked.connect(self._start_build)
         buttons.addWidget(self.open_folder_btn)
@@ -254,6 +259,7 @@ class MainWindow(QMainWindow):
         )
         browse = self._button("Browse…")
         browse.clicked.connect(self._browse_input)
+        self.input_browse = browse
         row.addWidget(self.input_edit, 1)
         row.addWidget(browse)
         layout.addLayout(row)
@@ -436,6 +442,7 @@ class MainWindow(QMainWindow):
         self._placeholder(self.output_edit, "e.g. C:\\chats\\archive.pdf")
         output_browse = self._button("Browse…")
         output_browse.clicked.connect(self._browse_output)
+        self.output_browse = output_browse
         grid.addWidget(self.output_edit, 0, 1)
         grid.addWidget(output_browse, 0, 2)
 
@@ -581,6 +588,8 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------- actions
 
     def _browse_input(self) -> None:
+        if self._busy:
+            return
         path, _ = QFileDialog.getOpenFileName(
             self,
             t("Choose a chat JSON file"),
@@ -591,6 +600,8 @@ class MainWindow(QMainWindow):
             self.input_edit.setText(path)
 
     def _browse_output(self) -> None:
+        if self._busy:
+            return
         path, _ = QFileDialog.getSaveFileName(
             self,
             t("Where to save the archive"),
@@ -606,6 +617,8 @@ class MainWindow(QMainWindow):
             self.pdf_check.setChecked(True)
 
     def _browse_cache(self) -> None:
+        if self._busy:
+            return
         path, _ = QFileDialog.getSaveFileName(
             self,
             t("Summary cache file"),
@@ -693,14 +706,16 @@ class MainWindow(QMainWindow):
         self._schedule_thinking_probe()
 
     def _reset_ollama_button(self) -> None:
-        self.refresh_models_btn.setEnabled(True)
         self.refresh_models_btn.setText(t("Check"))
+        self.refresh_models_btn.setEnabled(not self._busy)
 
     def _remember_think(self, checked: bool) -> None:
         if self.think_check.isEnabled():
             self._think_pref = checked
 
     def _schedule_thinking_probe(self, *args) -> None:
+        if self._busy:
+            return
         if not self.radio_extended.isChecked():
             self.think_check.setEnabled(False)
             return
@@ -724,7 +739,7 @@ class MainWindow(QMainWindow):
         thread.start()
 
     def _on_thinking_resolved(self, supported: bool, message: str) -> None:
-        self.think_check.setEnabled(supported)
+        self.think_check.setEnabled(supported and not self._busy)
         if supported:
             self.think_check.setChecked(self._think_pref)
             self.think_check.setToolTip(
@@ -900,9 +915,51 @@ class MainWindow(QMainWindow):
             self.status.setText(t("Stopping after the current turn…"))
 
     def _set_busy(self, busy: bool) -> None:
+        self._busy = busy
         self.start_btn.setEnabled(not busy)
         self.cancel_btn.setEnabled(busy)
         self.open_folder_btn.setEnabled(not busy and self._last_output_dir is not None)
+        for widget in self._build_controls():
+            widget.setEnabled(not busy)
+        if busy:
+            self.refresh_models_btn.setEnabled(False)
+            self.think_check.setEnabled(False)
+            return
+        self._update_mode()
+        if self._ollama_probe is not None and self._ollama_probe.isRunning():
+            self.refresh_models_btn.setEnabled(False)
+        if self._thinking_probe is not None and self._thinking_probe.isRunning():
+            self.think_check.setEnabled(False)
+
+    def _build_controls(self) -> list[QWidget]:
+        """Widgets that describe the current build and are frozen while it runs."""
+        return [
+            self.input_edit,
+            self.input_browse,
+            self.radio_standard,
+            self.radio_extended,
+            self.radio_raw,
+            self.ollama_url,
+            self.ollama_model,
+            self.refresh_models_btn,
+            self.num_ctx,
+            self.temperature,
+            self.num_predict,
+            self.think_check,
+            self.user_name,
+            self.assistant_name,
+            self.title_edit,
+            self.finale_spin,
+            self.pdf_check,
+            self.md_check,
+            self.system_check,
+            self.output_edit,
+            self.output_browse,
+            self.cache_edit,
+            self.cache_browse,
+            self.use_cache,
+            self.language_combo,
+        ]
 
     def _on_progress(self, percent: float, message: str) -> None:
         self.progress.setValue(int(percent))
@@ -974,6 +1031,9 @@ class MainWindow(QMainWindow):
     # -------------------------------------------------------------- events
 
     def dragEnterEvent(self, event) -> None:  # noqa: N802 - Qt API
+        if self._busy:
+            event.ignore()
+            return
         if event.mimeData().hasUrls():
             for url in event.mimeData().urls():
                 if url.toLocalFile().lower().endswith(".json"):
@@ -982,6 +1042,9 @@ class MainWindow(QMainWindow):
         event.ignore()
 
     def dropEvent(self, event) -> None:  # noqa: N802 - Qt API
+        if self._busy:
+            event.ignore()
+            return
         for url in event.mimeData().urls():
             path = url.toLocalFile()
             if path.lower().endswith(".json"):
