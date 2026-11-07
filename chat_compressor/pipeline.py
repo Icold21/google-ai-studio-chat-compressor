@@ -198,23 +198,17 @@ class ChatCompressorPipeline:
                 t("Standard mode: model responses are replaced with placeholders.")
             )
 
+        # Estimate the archive size from the Markdown representation: it is
+        # format-independent, includes the protocol overhead and uses the same
+        # text the user would get in a .md export.
+        metrics_text = MarkdownExporter(config.layout).render(
+            archive, main_turns, finale_turns, summaries, cancel=self.reporter.cancel
+        )
         source_tokens = archive.stats.total_tokens
-        if config.layout.is_raw:
-            # Raw mode preserves the dialogue content; any extra tokens in the
-            # file are protocol formatting, not compression.
-            archive_tokens = source_tokens
-            compression_ratio = 1.0 if source_tokens else 0.0
-        else:
-            # Estimate the archive size from the Markdown representation: it is
-            # format-independent, includes the protocol overhead and uses the
-            # same text the user would get in a .md export.
-            metrics_text = MarkdownExporter(config.layout).render(
-                archive, main_turns, finale_turns, summaries, cancel=self.reporter.cancel
-            )
-            archive_tokens = estimate_tokens(metrics_text)
-            compression_ratio = (
-                source_tokens / archive_tokens if archive_tokens else 0.0
-            )
+        archive_tokens = estimate_tokens(metrics_text)
+        compression_ratio = (
+            source_tokens / archive_tokens if archive_tokens else 0.0
+        )
         if archive_tokens:
             self.reporter.log(
                 t(
