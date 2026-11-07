@@ -63,6 +63,41 @@ def test_markdown_standard_uses_placeholder(archive, tmp_path):
     assert "RESPONSE_SUMMARY" not in text
 
 
+def test_markdown_includes_system_instruction(archive, tmp_path):
+    main, finale = archive.split_finale(0)
+    target = tmp_path / "archive.md"
+    MarkdownExporter(_layout("raw")).export(archive, main, finale, {}, target)
+
+    text = target.read_text(encoding="utf-8")
+    assert "## [SYSTEM_INSTRUCTION]" in text
+    assert "Ты — спокойный и внимательный собеседник." in text
+
+
+def test_markdown_can_omit_system_instruction(archive, tmp_path):
+    layout = _layout("raw")
+    layout.include_system_instruction = False
+    target = tmp_path / "archive.md"
+    MarkdownExporter(layout).export(archive, archive.turns, [], {}, target)
+
+    text = target.read_text(encoding="utf-8")
+    assert "SYSTEM_INSTRUCTION" not in text
+    assert "спокойный и внимательный" not in text
+
+
+def test_markdown_raw_keeps_the_full_dialogue(archive, tmp_path):
+    target = tmp_path / "archive.md"
+    MarkdownExporter(_layout("raw")).export(archive, archive.turns, [], {}, target)
+
+    text = target.read_text(encoding="utf-8")
+    assert "Давай разберём неделю по трём блокам" in text
+    assert "Документ небольшой" in text
+    assert "Нужно уточнить контекст" in text
+    assert "`[RESPONSE]`" not in text
+    assert "RESPONSE_SUMMARY" not in text
+    assert "MODEL_SELF_INSTRUCTION" not in text
+    assert "<details><summary>Thinking</summary>" in text
+
+
 def test_markdown_russian_labels(archive, tmp_path):
     set_language("ru")
     main, finale = archive.split_finale(0)
@@ -80,6 +115,15 @@ def test_pdf_is_created(archive, tmp_path):
     PdfExporter(_layout("extended")).export(
         archive, main, finale, SUMMARIES, target
     )
+
+    assert target.exists()
+    assert target.stat().st_size > 1000
+    assert target.read_bytes().startswith(b"%PDF")
+
+
+def test_pdf_raw_is_created(archive, tmp_path):
+    target = tmp_path / "archive.pdf"
+    PdfExporter(_layout("raw")).export(archive, archive.turns, [], {}, target)
 
     assert target.exists()
     assert target.stat().st_size > 1000

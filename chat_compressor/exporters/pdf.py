@@ -186,6 +186,16 @@ class PdfExporter:
                 leftIndent=8,
                 spaceAfter=2,
             ),
+            "assistant_header": ParagraphStyle(
+                "GascAssistantHeader",
+                fontName=f,
+                fontSize=9.5,
+                leading=13,
+                textColor=GREEN,
+                spaceBefore=4,
+                spaceAfter=3,
+                keepWithNext=True,
+            ),
             "summary_header": ParagraphStyle(
                 "GascSummaryHeader",
                 fontName=f,
@@ -260,6 +270,13 @@ class PdfExporter:
     def _meta_table(self, archive: ChatArchive, styles: dict) -> Table:
         label, value = styles["meta_label"], styles["meta_value"]
         analyst_label = self.layout.analyst_label or t("local model")
+        mode_value = (
+            analyst_label
+            if self.layout.is_extended
+            else t("Raw")
+            if self.layout.is_raw
+            else t("Standard")
+        )
         rows = [
             [
                 Paragraph(f"<b>{t('Participants:')}</b>", label),
@@ -278,11 +295,7 @@ class PdfExporter:
                     label,
                 ),
                 Paragraph(
-                    escape_xml(
-                        analyst_label
-                        if self.layout.is_extended
-                        else t("Standard")
-                    ),
+                    escape_xml(mode_value),
                     value,
                 ),
             ],
@@ -334,6 +347,20 @@ class PdfExporter:
                     analyst=analyst,
                 ),
                 t("• Final section: the last turns rendered verbatim, including raw thinking."),
+            ]
+        elif self.layout.is_raw:
+            assistant = escape_xml(self.layout.assistant_name)
+            bullets = [
+                t(
+                    "• Blue blocks [{user}]: original user messages with exact date and time.",
+                    user=user,
+                ),
+                t(
+                    "• Green blocks [{assistant}]: the model's full responses, rendered verbatim.",
+                    assistant=assistant,
+                ),
+                t("• Thinking: the raw chain of thought, when it was recorded."),
+                t("• Nothing is summarised or replaced — a plain readable copy of the dialogue."),
             ]
         else:
             bullets = [
@@ -530,6 +557,37 @@ class PdfExporter:
             if model_time
             else ""
         )
+
+        if self.layout.is_raw:
+            story.append(
+                Paragraph(
+                    f"<b>[ {escape_xml(self.layout.assistant_name)} ]</b>{model_stamp}",
+                    styles["assistant_header"],
+                )
+            )
+            if turn.model_thinking.strip():
+                story.append(
+                    Paragraph(
+                        f"<b>{t('Thinking / chain of thought:')}</b>",
+                        styles["finale_label"],
+                    )
+                )
+                self._text_lines(turn.model_thinking, styles["finale_thought"], story)
+                story.append(Spacer(1, 3))
+            if turn.model_text.strip():
+                self._text_lines(turn.model_text, styles["user_body"], story)
+            else:
+                story.append(Paragraph(t("(no response)"), styles["placeholder"]))
+            if turn.error:
+                story.append(
+                    Paragraph(
+                        f"<i>{t('(generation error: {error})', error=escape_xml(turn.error))}</i>",
+                        styles["placeholder"],
+                    )
+                )
+            story.append(Spacer(1, 4))
+            story.append(HRFlowable(width="100%", thickness=0.4, color=BORDER, spaceAfter=8))
+            return
 
         if not self.layout.is_extended:
             story.append(

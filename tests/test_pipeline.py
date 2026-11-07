@@ -44,6 +44,35 @@ def test_standard_build_produces_both_formats(tmp_path):
     assert "[Total turns]: 3" in markdown
 
 
+def test_raw_build_keeps_every_response(tmp_path):
+    messages: list[str] = []
+    config = BuildConfig(
+        input_path=FIXTURE,
+        output_path=tmp_path / "archive.md",
+        formats=("md",),
+        layout=LayoutOptions(
+            user_name="Test User",
+            assistant_name="Test Assistant",
+            title="Raw archive",
+            mode="raw",
+        ),
+        finale_turns=2,
+        use_cache=False,
+        language="en",
+    )
+    result = ChatCompressorPipeline(
+        config, ProgressReporter(on_log=messages.append)
+    ).run()
+
+    markdown = result.outputs[0].read_text(encoding="utf-8")
+    assert "Raw archive" in markdown
+    assert "Давай разберём неделю по трём блокам" in markdown
+    assert "`[RESPONSE]`" not in markdown
+    assert "MODEL_SELF_INSTRUCTION" not in markdown
+    assert result.summaries == {}
+    assert any("Raw mode" in message for message in messages)
+
+
 def test_build_in_russian(tmp_path):
     config = BuildConfig(
         input_path=FIXTURE,

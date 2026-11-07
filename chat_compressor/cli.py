@@ -29,7 +29,8 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "Compress a long Google AI Studio conversation into PDF or Markdown. "
             "The standard mode replaces responses with placeholders; the extended "
-            "mode builds meta-summaries with a local Ollama model."
+            "mode builds meta-summaries with a local Ollama model; the raw mode "
+            "renders the whole dialogue verbatim."
         ),
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
@@ -39,12 +40,17 @@ def build_parser() -> argparse.ArgumentParser:
     source.add_argument("-i", "--input", required=False, help="chat JSON file from Google AI Studio")
     source.add_argument("-o", "--output", help="base output path (default: <chat>_archive.pdf)")
     source.add_argument("--formats", default="pdf", help="comma-separated formats: pdf, md")
-    source.add_argument("--finale", type=int, default=2, help="how many trailing turns go to the finale")
+    source.add_argument("--finale", type=int, default=2, help="how many trailing turns go to the finale (ignored in raw mode)")
     source.add_argument("--cache", help="path to the summary cache")
     source.add_argument("--no-cache", action="store_true", help="do not read or write the cache")
 
     mode = parser.add_argument_group("mode")
-    mode.add_argument("--mode", choices=("standard", "extended"), default="standard")
+    mode.add_argument(
+        "--mode",
+        choices=("standard", "extended", "raw"),
+        default="standard",
+        help="standard, extended (Ollama) or raw (full dialogue without compression)",
+    )
     mode.add_argument("--ollama-url", default="http://localhost:11434")
     mode.add_argument("--model", default="qwen3.5:4b", help="Ollama model for the extended mode")
     mode.add_argument("--num-ctx", type=int, default=8192, help="model context size")
@@ -67,7 +73,7 @@ def build_parser() -> argparse.ArgumentParser:
     archive.add_argument(
         "--no-system-instruction",
         action="store_true",
-        help="omit the original system instruction from the PDF (it can strongly steer a reader model)",
+        help="omit the original system instruction from the archive (it can strongly steer a reader model)",
     )
 
     extra = parser.add_argument_group("misc")

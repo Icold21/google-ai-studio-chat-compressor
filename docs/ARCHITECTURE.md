@@ -94,7 +94,11 @@ The GUI keeps a registry of translatable widgets and re-applies texts on languag
 
 ### 10. Protocol bias is explicit
 
-The system instruction and the final `[MODEL_SELF_INSTRUCTION]` block are not neutral: they can override the tone and role that the dialogue has built. Both are therefore optional. `LayoutOptions.include_system_instruction` drops the system prompt from the PDF, and `finale_turns = 0` removes the final message. The GUI exposes both controls and the README explains when to use them.
+The system instruction and the final `[MODEL_SELF_INSTRUCTION]` block are not neutral: they can override the tone and role that the dialogue has built. Both are therefore optional. `LayoutOptions.include_system_instruction` drops the system prompt from the PDF and Markdown output, and `finale_turns = 0` removes the final message. The GUI exposes both controls and the README explains when to use them.
+
+### 11. Raw mode bypasses the compression stages
+
+`LayoutOptions.is_raw` is a third mode next to standard and extended. The pipeline keeps every turn in the main list, skips the finale split and never calls the summarizer or the cache. The exporters receive the same `(archive, main_turns, finale_turns, summaries)` contract, so raw mode is just another branch in the turn renderer: user text, full model response and raw thinking, with no placeholders. That keeps the CLI, the GUI and both exporters on a single code path.
 
 ## Extension points
 

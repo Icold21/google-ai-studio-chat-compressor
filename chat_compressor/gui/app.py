@@ -272,12 +272,15 @@ class MainWindow(QMainWindow):
 
         self.radio_standard = self._radio("Standard — instant, no external models")
         self.radio_extended = self._radio("Extended — meta-summaries via local Ollama")
+        self.radio_raw = self._radio("Raw — full dialogue, no compression")
         self.radio_standard.setChecked(True)
         self.mode_group = QButtonGroup(self)
         self.mode_group.addButton(self.radio_standard)
         self.mode_group.addButton(self.radio_extended)
+        self.mode_group.addButton(self.radio_raw)
         layout.addWidget(self.radio_standard)
         layout.addWidget(self.radio_extended)
+        layout.addWidget(self.radio_raw)
 
         self.mode_hint = QLabel()
         self.mode_hint.setObjectName("hint")
@@ -383,7 +386,8 @@ class MainWindow(QMainWindow):
         self._placeholder(self.title_edit, "Defaults to the chat file name")
         grid.addWidget(self.title_edit, 1, 1)
 
-        grid.addWidget(self._label("Final turns"), 1, 2)
+        self.finale_label = self._label("Final turns")
+        grid.addWidget(self.finale_label, 1, 2)
         self.finale_spin = QSpinBox()
         self.finale_spin.setRange(0, 20)
         self.finale_spin.setValue(2)
@@ -435,11 +439,13 @@ class MainWindow(QMainWindow):
         grid.addWidget(self.output_edit, 0, 1)
         grid.addWidget(output_browse, 0, 2)
 
-        grid.addWidget(self._label("Summary cache"), 1, 0)
+        self.cache_label = self._label("Summary cache")
+        grid.addWidget(self.cache_label, 1, 0)
         self.cache_edit = QLineEdit()
         self._placeholder(self.cache_edit, "Next to the result, *_summaries_cache.json")
         cache_browse = self._button("Browse…")
         cache_browse.clicked.connect(self._browse_cache)
+        self.cache_browse = cache_browse
         grid.addWidget(self.cache_edit, 1, 1)
         grid.addWidget(cache_browse, 1, 2)
 
@@ -521,8 +527,14 @@ class MainWindow(QMainWindow):
         self.temperature.setValue(s.value("temperature", 0.2, type=float))
         self.num_predict.setValue(s.value("num_predict", 600, type=int))
 
-        extended = s.value("extended", False, type=bool)
-        (self.radio_extended if extended else self.radio_standard).setChecked(True)
+        mode = s.value("mode", "", type=str)
+        if mode not in ("standard", "extended", "raw"):
+            mode = "extended" if s.value("extended", False, type=bool) else "standard"
+        {
+            "standard": self.radio_standard,
+            "extended": self.radio_extended,
+            "raw": self.radio_raw,
+        }[mode].setChecked(True)
         self.pdf_check.setChecked(s.value("format_pdf", True, type=bool))
         self.md_check.setChecked(s.value("format_md", False, type=bool))
         self.system_check.setChecked(s.value("system_instruction", True, type=bool))
@@ -550,6 +562,14 @@ class MainWindow(QMainWindow):
         s.setValue("temperature", self.temperature.value())
         s.setValue("num_predict", self.num_predict.value())
         s.setValue("extended", self.radio_extended.isChecked())
+        s.setValue(
+            "mode",
+            "raw"
+            if self.radio_raw.isChecked()
+            else "extended"
+            if self.radio_extended.isChecked()
+            else "standard",
+        )
         s.setValue("format_pdf", self.pdf_check.isChecked())
         s.setValue("format_md", self.md_check.isChecked())
         s.setValue("system_instruction", self.system_check.isChecked())
@@ -721,13 +741,21 @@ class MainWindow(QMainWindow):
 
     def _update_mode(self) -> None:
         extended = self.radio_extended.isChecked()
-        # The Ollama panel is hidden in standard mode to keep the form compact.
+        raw = self.radio_raw.isChecked()
+        # The Ollama panel is hidden outside the extended mode to keep the form compact.
         self.ollama_box.setVisible(extended)
         if extended:
             self.mode_hint.setText(
                 t(
                     "Every model response is condensed by a local LLM into a four-layer card. "
                     "Slow on large chats, but preserves facts and quotes."
+                )
+            )
+        elif raw:
+            self.mode_hint.setText(
+                t(
+                    "The whole conversation is rendered verbatim: both sides, timestamps "
+                    "and raw thinking. A plain readable copy — nothing is summarised or replaced."
                 )
             )
         else:
@@ -738,6 +766,24 @@ class MainWindow(QMainWindow):
                     "Best for narrative and mentoring conversations."
                 )
             )
+        # The finale and the summary cache only make sense with compression.
+        for widget in (
+            self.finale_label,
+            self.finale_spin,
+            self.cache_label,
+            self.cache_edit,
+            self.cache_browse,
+            self.use_cache,
+        ):
+            widget.setEnabled(not raw)
+        self.finale_spin.setToolTip(
+            t("Not used in raw mode — the whole dialogue is included.")
+            if raw
+            else t(
+                "How many trailing turns go to the final section verbatim, including raw thinking. "
+                "0 disables the final message, which can strongly bias a reader model."
+            )
+        )
         if extended:
             self._schedule_thinking_probe()
         else:
@@ -779,7 +825,13 @@ class MainWindow(QMainWindow):
         assistant_name = self.assistant_name.text().strip() or t("Assistant")
         title = self.title_edit.text().strip() or input_path.stem.replace("_", " ")
 
-        mode = "extended" if self.radio_extended.isChecked() else "standard"
+        mode = (
+            "raw"
+            if self.radio_raw.isChecked()
+            else "extended"
+            if self.radio_extended.isChecked()
+            else "standard"
+        )
         model = self.ollama_model.currentText().strip()
         if mode == "extended" and not model:
             raise ValueError(t("Specify an Ollama model for the extended mode."))

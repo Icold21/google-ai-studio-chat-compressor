@@ -8,6 +8,7 @@ When Gemini's context window fills up, the chat has to be moved to a new session
 
 - **Fast:** the standard mode builds an archive in seconds and needs no external models.
 - **Deep:** the extended mode turns every response into a four-layer meta-summary (thinking trajectory, facts, quotes, intent).
+- **Lossless:** the raw mode keeps the whole dialogue verbatim — a plain readable copy of the chat.
 - **Two formats:** PDF for reading and uploading to Gemini, Markdown for Obsidian and knowledge bases.
 - **Local:** nothing is uploaded anywhere; the extended mode only talks to `localhost`.
 - **Resumable:** summaries are cached after every turn, so an interrupted run continues where it stopped.
@@ -22,6 +23,7 @@ When Gemini's context window fills up, the chat has to be moved to a new session
 - [Installation](#installation)
 - [Desktop app](#desktop-app)
 - [Command line](#command-line)
+- [Raw mode](#raw-mode)
 - [Extended mode and Ollama](#extended-mode-and-ollama)
 - [Archive formats](#archive-formats)
 - [Standalone executable](#standalone-executable)
@@ -38,7 +40,8 @@ When Gemini's context window fills up, the chat has to be moved to a new session
 3. **Compress.**
    - *Standard mode* replaces responses with a `[RESPONSE]` placeholder. The meaning is reconstructed from the chain of requests.
    - *Extended mode* sends every pair to a local model and stores a four-item card.
-4. **Finale.** The last `N` turns (2 by default) go to a separate section uncut, together with raw `thinking`. This is the assistant's message to itself, an anchor for continuing the conversation.
+   - *Raw mode* renders the whole dialogue as is: user messages, full model responses and raw `thinking`, with no summarisation or placeholders.
+4. **Finale.** The last `N` turns (2 by default) go to a separate section uncut, together with raw `thinking`. This is the assistant's message to itself, an anchor for continuing the conversation. Raw mode skips this split because every turn is already included.
 5. **Export.** PDF is built with ReportLab in Google's palette; Markdown uses semantic tags for Obsidian and prompting.
 
 Token counters come from each chunk's `tokenCount`, so the statistics match the AI Studio interface.
@@ -77,7 +80,7 @@ python -m chat_compressor --gui
 What the window offers:
 
 - chat JSON selection or drag & drop, with a live stats panel (turns, tokens, period, file size);
-- standard and extended modes;
+- standard, extended and raw modes;
 - Ollama settings: URL, model with a "Check" button, context, temperature, response limit;
 - participant names, archive title, number of finale turns;
 - PDF and/or Markdown output, output path and cache path;
@@ -103,6 +106,9 @@ python -m chat_compressor -i chat.json -o archive.pdf --formats pdf,md \
 # Extended mode through Ollama
 python -m chat_compressor -i chat.json -o archive.pdf --mode extended \
     --model qwen3.5:4b --num-ctx 8192 --num-predict 600
+
+# Raw mode: the full dialogue verbatim, no compression
+python -m chat_compressor -i chat.json -o archive.md --mode raw --formats md
 ```
 
 Useful flags:
@@ -112,11 +118,11 @@ Useful flags:
 | `-i, --input` | chat JSON file (required) |
 | `-o, --output` | base output path; the format follows the extension |
 | `--formats pdf,md` | which files to build |
-| `--mode standard\|extended` | compression mode |
+| `--mode standard\|extended\|raw` | compression mode |
 | `--finale N` | number of trailing turns kept uncut (`0` disables the final message) |
 | `--cache PATH` | summary cache location |
 | `--no-cache` | ignore the cache |
-| `--no-system-instruction` | omit the original system prompt from the PDF |
+| `--no-system-instruction` | omit the original system prompt from the archive |
 | `--utc` | show UTC instead of local time |
 | `--lang en\|ru` | language of messages and of the archive |
 | `--stats` | print file statistics only |
@@ -124,6 +130,17 @@ Useful flags:
 | `--think` | let the analyst model reason before answering |
 
 Full reference: `python -m chat_compressor --help`.
+
+## Raw mode
+
+Sometimes no compression is needed at all — you just want a tidy, readable copy of the conversation. Raw mode renders every turn in order:
+
+- user messages with exact timestamps;
+- the model's full responses, verbatim;
+- the raw `thinking` block when it was recorded;
+- the system instruction, if **Include system instruction** is on.
+
+No Ollama, no cache, no placeholders. The finale setting is ignored because the whole dialogue is already included. This is the mode to pick for a plain PDF/Markdown export, an archive for a knowledge base, or a quick look at a chat without running a local model.
 
 ## Extended mode and Ollama
 
@@ -176,7 +193,7 @@ The original system instruction and the final `[MODEL_SELF_INSTRUCTION]` block a
 For many archives the neutral chain of turns works better on its own. The tool lets you exclude both:
 
 - set **Final turns** to `0` (or use `--finale 0`) — the final self-message is not added;
-- uncheck **Include system instruction** (or use `--no-system-instruction`) — the original system prompt is not printed into the PDF.
+- uncheck **Include system instruction** (or use `--no-system-instruction`) — the original system prompt is not printed into the PDF or Markdown.
 
 Keep them when transferring a role, style or persona is the main goal; drop them when you want the new session to read the history without being pushed into a pre-written character.
 
@@ -251,6 +268,7 @@ More about the internals: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 ## Limitations
 
 - The standard mode loses unique code and formulas from model responses; use the extended mode for technical conversations.
+- The raw mode keeps everything, so a long chat produces a long PDF — that is the point, but expect tens of megabytes for very large dialogues.
 - Attachments (images, documents) live on Google Drive; the JSON only carries identifiers.
 - Timestamps in the JSON are UTC. By default the tool converts them to local time (`--utc` disables this).
 - "Total turns" counts user messages: several chunks with attachments and the same `createTime` are merged into one message. This is why the number can be lower than the raw chunk count.

@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "google-ai-studio-chat-compressor"
 version = "1.0.0"
-description = "Compress long Google AI Studio conversations into compact PDF or Markdown archives while keeping the meaning of the dialogue"
+description = "Turn long Google AI Studio conversations into compact PDF or Markdown archives, with optional local-LLM compression or a verbatim raw export"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Ivan Kholodilo", email = "Icold21@yandex.ru" }]
-keywords = ["google-ai-studio", "gemini", "chat", "archive", "compression", "pdf", "ollama", "pyqt6"]
+keywords = ["google-ai-studio", "gemini", "chat", "archive", "compression", "export", "pdf", "markdown", "ollama", "pyqt6"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: MIT License",

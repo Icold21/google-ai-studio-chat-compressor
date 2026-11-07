@@ -41,6 +41,16 @@ class MarkdownExporter:
         self._append_header(lines, archive)
         self._append_guide(lines)
 
+        if archive.system_instruction and self.layout.include_system_instruction:
+            lines.append("")
+            lines.append("## [SYSTEM_INSTRUCTION]")
+            lines.append("")
+            lines.append(archive.system_instruction.strip())
+            lines.append("")
+            lines.append("[/SYSTEM_INSTRUCTION]")
+            lines.append("")
+            lines.append("---")
+
         total_steps = max(len(main_turns) + len(finale_turns), 1)
         done = 0
 
@@ -109,6 +119,22 @@ class MarkdownExporter:
                     analyst=analyst,
                 )
             )
+        elif self.layout.is_raw:
+            assistant = self.layout.assistant_name
+            lines.append(
+                t(
+                    "> • `[{assistant}]` blocks — the model's full responses, rendered verbatim.",
+                    assistant=assistant,
+                )
+            )
+            lines.append(
+                t("> • Thinking — the raw chain of thought, when it was recorded.")
+            )
+            lines.append(
+                t(
+                    "> • Nothing is summarised or replaced — a plain readable copy of the dialogue."
+                )
+            )
         else:
             lines.append(
                 t(
@@ -116,9 +142,10 @@ class MarkdownExporter:
                     "The meaning is carried by the chain of user requests."
                 )
             )
-        lines.append(
-            t("> • Final section — the last turns rendered verbatim, including raw thinking.")
-        )
+        if not self.layout.is_raw:
+            lines.append(
+                t("> • Final section — the last turns rendered verbatim, including raw thinking.")
+            )
         lines.append("")
         lines.append("---")
 
@@ -142,6 +169,24 @@ class MarkdownExporter:
         lines.append("")
 
         model_time = format_datetime(turn.model_time or turn.user_time, style="short")
+
+        if self.layout.is_raw:
+            lines.append(f"**[{model_time}] {self.layout.assistant_name}:**")
+            lines.append("")
+            if turn.model_thinking.strip():
+                lines.append(f"<details><summary>{t('Thinking')}</summary>")
+                lines.append("")
+                lines.append(turn.model_thinking.strip())
+                lines.append("")
+                lines.append("</details>")
+                lines.append("")
+            lines.append(turn.model_text.strip() or t("_(no response)_"))
+            if turn.error:
+                lines.append("")
+                lines.append(t("_(generation error: {error})_", error=turn.error))
+            lines.append("")
+            lines.append("---")
+            return
 
         if not self.layout.is_extended:
             lines.append(f"**[{model_time}] Model:** `[RESPONSE]`")

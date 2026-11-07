@@ -170,11 +170,19 @@ class ChatCompressorPipeline:
         )
         self.reporter.progress(4, t("File parsed"))
 
-        main_turns, finale_turns = archive.split_finale(config.finale_turns)
-        if not main_turns:
+        if config.layout.is_raw:
+            # Raw mode is a plain readable copy: every turn is rendered in
+            # order, so a separate finale section would only duplicate it.
+            main_turns, finale_turns = list(archive.turns), []
             self.reporter.log(
-                t("All turns fell into the final block — the main part will be empty.")
+                t("Raw mode: the whole dialogue is rendered verbatim.")
             )
+        else:
+            main_turns, finale_turns = archive.split_finale(config.finale_turns)
+            if not main_turns:
+                self.reporter.log(
+                    t("All turns fell into the final block — the main part will be empty.")
+                )
 
         summaries: dict[int, str] = {}
         generated = 0
@@ -185,7 +193,7 @@ class ChatCompressorPipeline:
             summaries, generated, cached, failed = self._summarize(
                 archive, main_turns, finale_turns
             )
-        elif not config.layout.is_extended:
+        elif not config.layout.is_extended and not config.layout.is_raw:
             self.reporter.log(
                 t("Standard mode: model responses are replaced with placeholders.")
             )

@@ -132,12 +132,16 @@ class LayoutOptions:
     title: str = "Conversation archive"
     subtitle: str = ""
     analyst_label: str = ""
-    mode: str = "standard"  # "standard" | "extended"
+    mode: str = "standard"  # "standard" | "extended" | "raw"
     include_system_instruction: bool = True
 
     @property
     def is_extended(self) -> bool:
         return self.mode == "extended"
+
+    @property
+    def is_raw(self) -> bool:
+        return self.mode == "raw"
 
 
 @dataclass(slots=True)
