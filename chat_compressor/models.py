@@ -178,3 +178,12 @@ class BuildResult:
     cached_summaries: int = 0
     failed_summaries: list[int] = field(default_factory=list)
     duration_seconds: float = 0.0
+    source_tokens: int = 0
+    archive_tokens: int = 0
+
+    @property
+    def compression_ratio(self) -> float:
+        """How many times smaller the archive is, estimated from its text."""
+        if self.archive_tokens <= 0:
+            return 0.0
+        return self.source_tokens / self.archive_tokens

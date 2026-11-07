@@ -23,20 +23,17 @@ class MarkdownExporter:
     def __init__(self, layout: LayoutOptions) -> None:
         self.layout = layout
 
-    def export(
+    def render(
         self,
         archive: ChatArchive,
         main_turns: list[Turn],
         finale_turns: list[Turn],
         summaries: dict[int, str],
-        output_path: str | Path,
         *,
         progress: ProgressCallback | None = None,
         cancel: threading.Event | None = None,
-    ) -> Path:
-        output = Path(output_path)
-        output.parent.mkdir(parents=True, exist_ok=True)
-
+    ) -> str:
+        """Build the Markdown text without writing it to disk."""
         lines: list[str] = []
         self._append_header(lines, archive)
         self._append_guide(lines)
@@ -83,9 +80,32 @@ class MarkdownExporter:
                     progress(done, total_steps)
             lines.append("[/MODEL_SELF_INSTRUCTION]")
 
-        output.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
         if progress:
             progress(total_steps, total_steps)
+        return "\n".join(lines).rstrip() + "\n"
+
+    def export(
+        self,
+        archive: ChatArchive,
+        main_turns: list[Turn],
+        finale_turns: list[Turn],
+        summaries: dict[int, str],
+        output_path: str | Path,
+        *,
+        progress: ProgressCallback | None = None,
+        cancel: threading.Event | None = None,
+    ) -> Path:
+        output = Path(output_path)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        text = self.render(
+            archive,
+            main_turns,
+            finale_turns,
+            summaries,
+            progress=progress,
+            cancel=cancel,
+        )
+        output.write_text(text, encoding="utf-8")
         return output
 
     # -- document parts -----------------------------------------------------

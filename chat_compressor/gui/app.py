@@ -918,12 +918,26 @@ class MainWindow(QMainWindow):
             self._last_output_dir = result.outputs[0].parent
             self.open_folder_btn.setEnabled(True)
         self.progress.setValue(100)
-        self.status.setText(t("Done"))
+        if result.archive_tokens:
+            self.status.setText(
+                t("Done • compression ≈{ratio:.1f}×", ratio=result.compression_ratio)
+            )
+        else:
+            self.status.setText(t("Done"))
         files = "\n".join(str(path) for path in result.outputs)
         details = [
             t("Turns: {turns}", turns=result.archive.turn_count),
             t("Time: {seconds:.1f} s", seconds=result.duration_seconds),
         ]
+        if result.archive_tokens:
+            details.append(
+                t(
+                    "Compression: {source:,} → ≈{archive:,} tokens ({ratio:.1f}×)",
+                    source=result.source_tokens,
+                    archive=result.archive_tokens,
+                    ratio=result.compression_ratio,
+                )
+            )
         if result.generated_summaries or result.cached_summaries:
             details.append(
                 t(

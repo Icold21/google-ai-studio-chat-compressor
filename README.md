@@ -12,6 +12,7 @@ When Gemini's context window fills up, the chat has to be moved to a new session
 - **Two formats:** PDF for reading and uploading to Gemini, Markdown for Obsidian and knowledge bases.
 - **Local:** nothing is uploaded anywhere; the extended mode only talks to `localhost`.
 - **Resumable:** summaries are cached after every turn, so an interrupted run continues where it stopped.
+- **Measurable:** every build reports the estimated archive size and compression ratio.
 - **Bilingual:** English and Russian UI; the archive protocol labels follow the selected language.
 - **Two skins:** light and dark themes.
 - **Bias-aware:** the system prompt and the final self-message can be excluded — they steer a reader model far more than the dialogue itself.

@@ -155,6 +155,8 @@ RU: dict[str, str] = {
     "Starting build…": "Запускаю сборку…",
     "Stopping after the current turn…": "Останавливаю после текущей реплики…",
     "Done": "Готово",
+    "Done • compression ≈{ratio:.1f}×": "Готово • сжатие ≈{ratio:.1f}×",
+    "Compression: {source:,} → ≈{archive:,} tokens ({ratio:.1f}×)": "Сжатие: {source:,} → ≈{archive:,} токенов ({ratio:.1f}×)",
     "Cancelled — finished summaries are cached": "Отменено — готовые саммари сохранены в кэш",
     "Error": "Ошибка",
     "Running…": "Сборка…",

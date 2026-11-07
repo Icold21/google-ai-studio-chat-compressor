@@ -21,7 +21,7 @@ from .models import (
 )
 from .ollama import OllamaClient, OllamaError
 from .parser import ChatParseError, format_datetime, load_chat
-from .summarizer import PROMPT_VERSION, Summarizer, build_finale_context
+from .summarizer import PROMPT_VERSION, Summarizer, build_finale_context, estimate_tokens
 
 SUPPORTED_FORMATS = ("pdf", "md")
 MAX_CONSECUTIVE_FAILURES = 5
@@ -198,6 +198,27 @@ class ChatCompressorPipeline:
                 t("Standard mode: model responses are replaced with placeholders.")
             )
 
+        # Estimate the archive size from the Markdown representation: it is
+        # format-independent, includes the protocol overhead and uses the same
+        # text the user would get in a .md export.
+        metrics_text = MarkdownExporter(config.layout).render(
+            archive, main_turns, finale_turns, summaries, cancel=self.reporter.cancel
+        )
+        source_tokens = archive.stats.total_tokens
+        archive_tokens = estimate_tokens(metrics_text)
+        compression_ratio = (
+            source_tokens / archive_tokens if archive_tokens else 0.0
+        )
+        if archive_tokens:
+            self.reporter.log(
+                t(
+                    "Compression: {source:,} → ≈{archive:,} tokens ({ratio:.1f}×)",
+                    source=source_tokens,
+                    archive=archive_tokens,
+                    ratio=compression_ratio,
+                )
+            )
+
         # -- export --
         outputs: list[Path] = []
         exporters: list[tuple[str, object]] = []
@@ -262,6 +283,8 @@ class ChatCompressorPipeline:
             cached_summaries=cached,
             failed_summaries=failed,
             duration_seconds=elapsed,
+            source_tokens=source_tokens,
+            archive_tokens=archive_tokens,
         )
 
     # -- summaries ----------------------------------------------------------

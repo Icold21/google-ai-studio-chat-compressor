@@ -63,6 +63,18 @@ def test_markdown_standard_uses_placeholder(archive, tmp_path):
     assert "RESPONSE_SUMMARY" not in text
 
 
+def test_markdown_render_matches_export(archive, tmp_path):
+    main, finale = archive.split_finale(0)
+    exporter = MarkdownExporter(_layout("standard"))
+    text = exporter.render(archive, main, finale, {})
+
+    target = tmp_path / "archive.md"
+    exporter.export(archive, main, finale, {}, target)
+
+    assert text == target.read_text(encoding="utf-8")
+    assert "Test archive" in text
+
+
 def test_markdown_includes_system_instruction(archive, tmp_path):
     main, finale = archive.split_finale(0)
     target = tmp_path / "archive.md"

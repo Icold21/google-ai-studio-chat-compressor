@@ -261,6 +261,12 @@ def main(argv: list[str] | None = None) -> int:
         f"  Turns: {result.archive.turn_count} • "
         f"time: {result.duration_seconds:.1f} s"
     )
+    if result.archive_tokens:
+        print(
+            f"  Compression: {result.source_tokens:,} → "
+            f"≈{result.archive_tokens:,} tokens "
+            f"({result.compression_ratio:.1f}×)"
+        )
     if result.generated_summaries or result.cached_summaries:
         print(
             f"  Summaries: {result.generated_summaries} new, "

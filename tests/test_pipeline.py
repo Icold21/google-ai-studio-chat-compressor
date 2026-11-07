@@ -44,6 +44,32 @@ def test_standard_build_produces_both_formats(tmp_path):
     assert "[Total turns]: 3" in markdown
 
 
+def test_compression_ratio_is_reported(tmp_path):
+    messages: list[str] = []
+    config = BuildConfig(
+        input_path=FIXTURE,
+        output_path=tmp_path / "archive.md",
+        formats=("md",),
+        layout=LayoutOptions(
+            user_name="Test User",
+            assistant_name="Test Assistant",
+            title="Test archive",
+            mode="standard",
+        ),
+        finale_turns=0,
+        use_cache=False,
+        language="en",
+    )
+    result = ChatCompressorPipeline(
+        config, ProgressReporter(on_log=messages.append)
+    ).run()
+
+    assert result.source_tokens == result.archive.stats.total_tokens
+    assert result.archive_tokens > 0
+    assert result.compression_ratio > 0
+    assert any("Compression" in message for message in messages)
+
+
 def test_raw_build_keeps_every_response(tmp_path):
     messages: list[str] = []
     config = BuildConfig(
