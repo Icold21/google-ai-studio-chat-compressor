@@ -96,6 +96,9 @@ def test_raw_build_keeps_every_response(tmp_path):
     assert "`[RESPONSE]`" not in markdown
     assert "MODEL_SELF_INSTRUCTION" not in markdown
     assert result.summaries == {}
+    assert result.source_tokens == result.archive.stats.total_tokens
+    assert result.archive_tokens == result.source_tokens
+    assert result.compression_ratio == 1.0
     assert any("Raw mode" in message for message in messages)
 
 

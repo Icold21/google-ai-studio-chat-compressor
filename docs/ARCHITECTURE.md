@@ -102,7 +102,7 @@ The system instruction and the final `[MODEL_SELF_INSTRUCTION]` block are not ne
 
 ### 12. The compression ratio is estimated from the Markdown representation
 
-After the summaries are ready, the pipeline renders the Markdown text in memory and estimates its token count with the same `2.5 chars/token` heuristic used for context budgeting. This includes metadata, protocol labels, system instruction, placeholders or summaries, and the finale. The ratio is `source_tokens / archive_tokens`, where `source_tokens` comes from the exact `tokenCount` values in the AI Studio JSON. Rendering Markdown even when only PDF is requested keeps the metric format-independent; the prefix `≈` in the UI signals that the archive side is an estimate, not a tokenizer measurement.
+After the summaries are ready, the pipeline renders the Markdown text in memory and estimates its token count with the same `2.5 chars/token` heuristic used for context budgeting. This includes metadata, protocol labels, system instruction, placeholders or summaries, and the finale. The ratio is `source_tokens / archive_tokens`, where `source_tokens` comes from the exact `tokenCount` values in the AI Studio JSON. Rendering Markdown even when only PDF is requested keeps the metric format-independent; the prefix `≈` in the UI signals that the archive side is an estimate, not a tokenizer measurement. Raw mode is the exception: the content is preserved, so the ratio is `1.0` by definition and the protocol formatting is not counted as compression.
 
 ## Extension points
 
