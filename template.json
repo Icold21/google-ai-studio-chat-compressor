@@ -1,0 +1,80 @@
+{
+  "runSettings": {
+    "model": "models/gemini-3.1-pro-preview",
+    "temperature": 1.0,
+    "topP": 0.95,
+    "topK": 64,
+    "maxOutputTokens": 65536,
+    "thinkingLevel": "THINKING_HIGH",
+    "enableSearchAsATool": false
+  },
+  "systemInstruction": {
+    "parts": [
+      {
+        "text": "Optional system prompt. It is printed into the archive unless 'Include system instruction' is off."
+      }
+    ]
+  },
+  "chunkedPrompt": {
+    "chunks": [
+      {
+        "text": "First user message. Put the question or request here.",
+        "role": "user",
+        "tokenCount": 12,
+        "createTime": "2026-01-01T10:00:00.000Z"
+      },
+      {
+        "text": "Optional reasoning block. Only shown in raw and extended modes.",
+        "role": "model",
+        "tokenCount": 14,
+        "createTime": "2026-01-01T10:00:01.000Z",
+        "isThought": true,
+        "parts": [
+          {
+            "text": "Optional reasoning block. Only shown in raw and extended modes.",
+            "thought": true
+          }
+        ]
+      },
+      {
+        "text": "The model's answer goes here. Keep it in the 'text' field: the parser uses it as the canonical message text.",
+        "role": "model",
+        "tokenCount": 24,
+        "createTime": "2026-01-01T10:00:05.000Z",
+        "finishReason": "STOP",
+        "parts": [
+          {
+            "text": "The model's answer goes here. Keep it in the 'text' field: the parser uses it as the canonical message text."
+          }
+        ]
+      },
+      {
+        "text": "A second user message, this one with an attachment.",
+        "role": "user",
+        "tokenCount": 10,
+        "createTime": "2026-01-01T10:01:00.000Z"
+      },
+      {
+        "driveImage": {
+          "id": "replace-with-a-real-drive-file-id"
+        },
+        "role": "user",
+        "tokenCount": 32,
+        "createTime": "2026-01-01T10:01:00.000Z"
+      },
+      {
+        "text": "The attachment is merged into the previous message because it shares the same createTime. Supported attachment keys: driveImage, driveDocument, driveAudio, driveVideo, driveFile.",
+        "role": "model",
+        "tokenCount": 28,
+        "createTime": "2026-01-01T10:01:06.000Z",
+        "finishReason": "STOP",
+        "parts": [
+          {
+            "text": "The attachment is merged into the previous message because it shares the same createTime. Supported attachment keys: driveImage, driveDocument, driveAudio, driveVideo, driveFile."
+          }
+        ]
+      }
+    ],
+    "pendingInputs": []
+  }
+}

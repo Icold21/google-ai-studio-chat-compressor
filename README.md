@@ -21,6 +21,7 @@ When Gemini's context window fills up, the chat has to be moved to a new session
 ## Contents
 
 - [How it works](#how-it-works)
+- [Any chat: the JSON template](#any-chat-the-json-template)
 - [Installation](#installation)
 - [Desktop app](#desktop-app)
 - [Command line](#command-line)
@@ -46,6 +47,55 @@ When Gemini's context window fills up, the chat has to be moved to a new session
 5. **Export.** PDF is built with ReportLab in Google's palette; Markdown uses semantic tags for Obsidian and prompting.
 
 Token counters come from each chunk's `tokenCount`, so the statistics match the AI Studio interface.
+
+## Any chat: the JSON template
+
+The tool is not tied to Google AI Studio. [`template.json`](template.json) in the repository root is a minimal valid chat file in the format the parser expects: copy it, replace the text, add or remove chunks — and the conversation is processed exactly like a native AI Studio export. Standard, extended and raw modes, PDF/Markdown, statistics and the compression ratio all work the same way.
+
+That means you can bring a chat from ChatGPT, Claude, Telegram, Discord, a custom app or a plain text log: convert it once into this JSON and use the tool as usual.
+
+**Top level**
+
+| Field | Required | Purpose |
+| --- | --- | --- |
+| `chunkedPrompt.chunks` | yes | ordered list of messages; the only structurally required part |
+| `runSettings.model` | optional | model name shown in the archive header |
+| `systemInstruction.parts[].text` | optional | original system prompt; can be excluded from the archive |
+
+**One chunk = one message or one reasoning block**
+
+| Field | Required | Purpose |
+| --- | --- | --- |
+| `text` | yes, unless the chunk is an attachment | canonical message text; the archive is built from it |
+| `role` | recommended | `user` or `model`; aliases such as `assistant`, `human`, `bot`, `gemini` are recognised |
+| `createTime` | recommended | ISO-8601 timestamp (`2026-01-01T10:00:00.000Z`); used for the archive timeline and for merging chunk groups |
+| `tokenCount` | recommended | per-message token count; feeds the statistics and the compression ratio |
+| `isThought` | optional | `true` marks a reasoning block, rendered as `thinking` in raw and extended modes |
+| `parts` | optional | fallback text source; supports `{"text": "...", "thought": true}` |
+| `driveImage`, `driveDocument`, `driveAudio`, `driveVideo`, `driveFile` | optional | attachment markers; files are never downloaded |
+
+**Minimal example**
+
+```json
+{
+  "chunkedPrompt": {
+    "chunks": [
+      { "text": "Hello!", "role": "user", "tokenCount": 3, "createTime": "2026-01-01T10:00:00.000Z" },
+      { "text": "Hi! How can I help?", "role": "model", "tokenCount": 6, "createTime": "2026-01-01T10:00:02.000Z" }
+    ]
+  }
+}
+```
+
+**Conversion tips**
+
+- Keep chunks in chronological order: the parser walks the list from top to bottom.
+- Attachments that belong to one message must share its `createTime`; they are merged into it automatically.
+- Without `tokenCount`, the archive still builds, but the token statistics and the compression ratio show `0` — fill the field with your own estimate (roughly 2.5 characters per token) if you want them.
+- `role` and `createTime` can be omitted: a chunk without `role` is treated as a user message, and a missing timestamp simply leaves that message undated.
+- A bare JSON array of chunks, or an object with a `messages`, `history`, `contents`, `prompts` or `chunks` array, is also accepted — useful when adapting an existing export without rewriting its top level.
+
+`template.json` is also the file used by the tests, so it always stays compatible with the current parser.
 
 ## Installation
 
@@ -236,6 +286,7 @@ google-ai-studio-chat-compressor/
 ├── installer/ChatCompressor.iss  # Inno Setup script
 ├── pyproject.toml              # package, dependencies, entry points
 ├── requirements.txt
+├── template.json               # minimal valid chat file for any platform
 ├── chat_compressor/
 │   ├── models.py               # domain dataclasses
 │   ├── parser.py               # AI Studio JSON → turns and tokens

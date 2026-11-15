@@ -15,6 +15,7 @@ from chat_compressor.parser import (
 )
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sample_chat.json"
+TEMPLATE = Path(__file__).resolve().parent.parent / "template.json"
 
 
 @pytest.fixture()
@@ -83,6 +84,17 @@ def test_turn_count_after_merge(raw):
     assert len(chunks) == 8
     archive = parse_chat(raw, to_local=False)
     assert archive.turn_count == 3
+
+
+def test_repository_template_is_valid():
+    archive = load_chat(TEMPLATE)
+    assert archive.turn_count == 2
+    assert archive.model == "models/gemini-3.1-pro-preview"
+    assert archive.system_instruction.startswith("Optional system prompt")
+    assert archive.turns[0].user_text.startswith("First user message")
+    assert archive.turns[0].model_thinking.startswith("Optional reasoning block")
+    assert archive.turns[1].attachments_label == "1 image"
+    assert archive.stats.total_tokens > 0
 
 
 def test_parse_bad_file(tmp_path):
