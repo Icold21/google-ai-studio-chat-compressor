@@ -1,4 +1,7 @@
-"""Parse a chat JSON file downloaded from Google AI Studio.
+"""Parse a chat JSON in the Google AI Studio format.
+
+This is the input format of the tool: a file downloaded from Google AI Studio
+or any conversation converted to the same object (see ``template.json``).
 
 The file that Google AI Studio stores on Google Drive looks like this::
 

@@ -1,14 +1,15 @@
 # Google AI Studio Chat Compressor
 
-**Turn a long Google AI Studio conversation into a tidy PDF or Markdown archive without losing the thread of the dialogue.**
+**Built around the Google AI Studio chat format: turn a long conversation into a tidy PDF or Markdown archive without losing the thread of the dialogue.**
 
-When Gemini's context window fills up, the chat has to be moved to a new session. Copying megabytes of verbose answers by hand makes no sense: in a continuous conversation, the user's requests already carry a compressed summary of the previous answers. This tool extracts that chain, optionally condenses every model response with a local LLM through [Ollama](https://ollama.com/), and produces a compact, readable archive.
+Google AI Studio stores every conversation on Google Drive as a structured JSON, and that object is the input format this tool is built for. When Gemini's context window fills up, the chat has to be moved to a new session. Copying megabytes of verbose answers by hand makes no sense: in a continuous conversation, the user's requests already carry a compressed summary of the previous answers. This tool extracts that chain, optionally condenses every model response with a local LLM through [Ollama](https://ollama.com/), and produces a compact, readable archive. Chats from other platforms can be converted to the same JSON with [`template.json`](template.json) — the pipeline stays exactly the same.
 
 ![GUI](docs/screenshot-gui-light.png)
 
 - **Fast:** the standard mode builds an archive in seconds and needs no external models.
 - **Deep:** the extended mode turns every response into a four-layer meta-summary (thinking trajectory, facts, quotes, intent).
 - **Lossless:** the raw mode keeps the whole dialogue verbatim — a plain readable copy of the chat.
+- **Format-first, not vendor-locked:** the input is the Google AI Studio chat JSON; ChatGPT, Claude, Telegram and custom logs can be converted to it with the bundled template.
 - **Two formats:** PDF for reading and uploading to Gemini, Markdown for Obsidian and knowledge bases.
 - **Local:** nothing is uploaded anywhere; the extended mode only talks to `localhost`.
 - **Resumable:** summaries are cached after every turn, so an interrupted run continues where it stopped.
@@ -37,7 +38,7 @@ When Gemini's context window fills up, the chat has to be moved to a new session
 
 ## How it works
 
-1. **Get the chat file.** Google AI Studio stores every conversation on Google Drive: `My Drive → Google AI Studio → <chat name>`. Download the JSON — that is the source.
+1. **Get the chat file.** For AI Studio, download the JSON from Google Drive: `My Drive → Google AI Studio → <chat name>`. For any other platform, put the messages into the same object using [`template.json`](template.json).
 2. **Parse.** The parser reads `chunkedPrompt.chunks`, merges text chunks with attachments by `createTime`, and builds pairs of "user message → model response". Text comes from the canonical `text` field — no rebuilding from `parts` and no "smart" deduplication, so the archive stays verbatim.
 3. **Compress.**
    - *Standard mode* replaces responses with a `[RESPONSE]` placeholder. The meaning is reconstructed from the chain of requests.
@@ -46,11 +47,11 @@ When Gemini's context window fills up, the chat has to be moved to a new session
 4. **Finale.** The last `N` turns (2 by default) go to a separate section uncut, together with raw `thinking`. This is the assistant's message to itself, an anchor for continuing the conversation. Raw mode skips this split because every turn is already included.
 5. **Export.** PDF is built with ReportLab in Google's palette; Markdown uses semantic tags for Obsidian and prompting.
 
-Token counters come from each chunk's `tokenCount`, so the statistics match the AI Studio interface.
+Token counters come from each chunk's `tokenCount`, so the statistics match the AI Studio interface. A converted chat needs `tokenCount` filled in for the statistics and the compression ratio to be meaningful.
 
 ## Any chat: the JSON template
 
-The tool is not tied to Google AI Studio. [`template.json`](template.json) in the repository root is a blank chat object with exactly the same keys Google AI Studio stores on Google Drive: `runSettings`, `systemInstruction` and `chunkedPrompt`. Every value is empty (`""`, `0`, `false`, `[]`, `{}`), and `chunks` holds one blank skeleton per standard chunk type: user message, model answer, reasoning block and attachment. Fill in the values, delete the skeletons you do not need — and the conversation is processed like a native AI Studio export. Standard, extended and raw modes, PDF/Markdown, statistics and the compression ratio all work the same way.
+The input format is the Google AI Studio chat object, and the tool is built around it. [`template.json`](template.json) in the repository root is a blank version of that object, with exactly the same keys Google AI Studio stores on Google Drive: `runSettings`, `systemInstruction` and `chunkedPrompt`. Every value is empty (`""`, `0`, `false`, `[]`, `{}`), and `chunks` holds one blank skeleton per standard chunk type: user message, model answer, reasoning block and attachment. Fill in the values, delete the skeletons you do not need — and the conversation is processed like a native AI Studio export. Standard, extended and raw modes, PDF/Markdown, statistics and the compression ratio all work the same way.
 
 That means you can bring a chat from ChatGPT, Claude, Telegram, Discord, a custom app or a plain text log: convert it once into this object and use the tool as usual.
 
@@ -306,7 +307,7 @@ google-ai-studio-chat-compressor/
 ├── installer/ChatCompressor.iss  # Inno Setup script
 ├── pyproject.toml              # package, dependencies, entry points
 ├── requirements.txt
-├── template.json               # minimal valid chat file for any platform
+├── template.json               # blank AI Studio-format chat for any platform
 ├── chat_compressor/
 │   ├── models.py               # domain dataclasses
 │   ├── parser.py               # AI Studio JSON → turns and tokens
@@ -343,7 +344,8 @@ More about the internals: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 - The standard mode loses unique code and formulas from model responses; use the extended mode for technical conversations.
 - The raw mode keeps everything, so a long chat produces a long PDF — that is the point, but expect tens of megabytes for very large dialogues.
-- Attachments (images, documents) live on Google Drive; the JSON only carries identifiers.
+- The input must follow the Google AI Studio chat shape (or its documented aliases); chats from other services need a one-time conversion with `template.json`.
+- Attachments are not downloaded: the JSON only carries their type and identifiers (Google Drive file ids in AI Studio exports).
 - Timestamps in the JSON are UTC. By default the tool converts them to local time (`--utc` disables this).
 - "Total turns" counts user messages: several chunks with attachments and the same `createTime` are merged into one message. This is why the number can be lower than the raw chunk count.
 - A 500-page PDF takes a few seconds to build and memory proportional to the archive size.

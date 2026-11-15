@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "google-ai-studio-chat-compressor"
 version = "1.0.0"
-description = "Turn long Google AI Studio conversations into compact PDF or Markdown archives, with optional local-LLM compression or a verbatim raw export"
+description = "Compress long chats stored in the Google AI Studio JSON format into compact PDF or Markdown archives, with optional local-LLM compression or a verbatim raw export"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
