@@ -89,28 +89,59 @@ def test_turn_count_after_merge(raw):
 def test_repository_template_is_standard_and_empty():
     data = json.loads(TEMPLATE.read_text(encoding="utf-8"))
     assert set(data) == {"runSettings", "systemInstruction", "chunkedPrompt"}
-    assert data["runSettings"]["model"].startswith("models/")
-    assert data["chunkedPrompt"]["chunks"] == []
-    assert data["chunkedPrompt"]["pendingInputs"] == []
 
-    # The empty object becomes a working chat as soon as chunks are added.
-    data["chunkedPrompt"]["chunks"] = [
-        {
-            "text": "Hello!",
-            "role": "user",
-            "tokenCount": 3,
-            "createTime": "2026-01-01T10:00:00.000Z",
-        },
-        {
-            "text": "Hi! How can I help?",
-            "role": "model",
-            "tokenCount": 6,
-            "createTime": "2026-01-01T10:00:02.000Z",
-        },
-    ]
+    assert set(data["runSettings"]) == {
+        "temperature",
+        "model",
+        "topP",
+        "topK",
+        "maxOutputTokens",
+        "safetySettings",
+        "enableCodeExecution",
+        "enableSearchAsATool",
+        "enableBrowseAsATool",
+        "googleSearch",
+        "thinkingLevel",
+        "enableImageSearch",
+        "enableGoogleMaps",
+        "enableAgentThinkingSummariesControl",
+        "enableAgentVisualizationControl",
+        "enableAgentCollaborativePlanningControl",
+        "environmentMode",
+        "enableWordTimestamps",
+        "enableSpeakerDiarization",
+        "enablePolishedTranscript",
+    }
+    assert data["runSettings"]["model"] == ""
+    assert data["runSettings"]["safetySettings"] == []
+
+    assert data["systemInstruction"] == {"parts": [{"text": ""}]}
+
+    chunks = data["chunkedPrompt"]["chunks"]
+    assert len(chunks) == 4
+    assert set(chunks[0]) == {"text", "role", "tokenCount", "createTime"}
+    assert set(chunks[1]) == {"text", "role", "tokenCount", "createTime", "finishReason", "parts"}
+    assert set(chunks[2]) == {
+        "text",
+        "role",
+        "tokenCount",
+        "createTime",
+        "isThought",
+        "thinkingBudget",
+        "parts",
+    }
+    assert set(chunks[3]) == {"role", "tokenCount", "createTime", "driveImage"}
+    assert all(chunk.get("text", "") == "" and chunk["tokenCount"] == 0 for chunk in chunks)
+
+    # Filling the blank skeleton makes the object a working chat.
+    chunks[0].update(text="Hello!", role="user", tokenCount=3, createTime="2026-01-01T10:00:00.000Z")
+    chunks[1].update(
+        text="Hi! How can I help?", role="model", tokenCount=6, createTime="2026-01-01T10:00:02.000Z"
+    )
+    data["chunkedPrompt"]["chunks"] = chunks[:2]
     archive = parse_chat(data, to_local=False)
     assert archive.turn_count == 1
-    assert archive.model == "models/gemini-3.1-pro-preview"
+    assert archive.turns[0].model_text == "Hi! How can I help?"
 
 
 def test_parse_bad_file(tmp_path):

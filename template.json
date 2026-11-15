@@ -1,46 +1,76 @@
 {
   "runSettings": {
-    "temperature": 1.0,
-    "model": "models/gemini-3.1-pro-preview",
-    "topP": 0.95,
-    "topK": 64,
-    "maxOutputTokens": 65536,
-    "safetySettings": [
-      {
-        "category": "HARM_CATEGORY_HARASSMENT",
-        "threshold": "OFF"
-      },
-      {
-        "category": "HARM_CATEGORY_HATE_SPEECH",
-        "threshold": "OFF"
-      },
-      {
-        "category": "HARM_CATEGORY_SEXUALLY_EXPLICIT",
-        "threshold": "OFF"
-      },
-      {
-        "category": "HARM_CATEGORY_DANGEROUS_CONTENT",
-        "threshold": "OFF"
-      }
-    ],
+    "temperature": 0.0,
+    "model": "",
+    "topP": 0.0,
+    "topK": 0,
+    "maxOutputTokens": 0,
+    "safetySettings": [],
     "enableCodeExecution": false,
     "enableSearchAsATool": false,
     "enableBrowseAsATool": false,
     "googleSearch": {},
-    "thinkingLevel": "THINKING_HIGH",
+    "thinkingLevel": "",
     "enableImageSearch": false,
     "enableGoogleMaps": false,
     "enableAgentThinkingSummariesControl": false,
     "enableAgentVisualizationControl": false,
     "enableAgentCollaborativePlanningControl": false,
-    "environmentMode": "new",
+    "environmentMode": "",
     "enableWordTimestamps": false,
     "enableSpeakerDiarization": false,
     "enablePolishedTranscript": false
   },
-  "systemInstruction": {},
+  "systemInstruction": {
+    "parts": [
+      {
+        "text": ""
+      }
+    ]
+  },
   "chunkedPrompt": {
-    "chunks": [],
+    "chunks": [
+      {
+        "text": "",
+        "role": "",
+        "tokenCount": 0,
+        "createTime": ""
+      },
+      {
+        "text": "",
+        "role": "",
+        "tokenCount": 0,
+        "createTime": "",
+        "finishReason": "",
+        "parts": [
+          {
+            "text": ""
+          }
+        ]
+      },
+      {
+        "text": "",
+        "role": "",
+        "tokenCount": 0,
+        "createTime": "",
+        "isThought": false,
+        "thinkingBudget": 0,
+        "parts": [
+          {
+            "text": "",
+            "thought": true
+          }
+        ]
+      },
+      {
+        "role": "",
+        "tokenCount": 0,
+        "createTime": "",
+        "driveImage": {
+          "id": ""
+        }
+      }
+    ],
     "pendingInputs": []
   }
 }

@@ -50,7 +50,7 @@ Token counters come from each chunk's `tokenCount`, so the statistics match the 
 
 ## Any chat: the JSON template
 
-The tool is not tied to Google AI Studio. [`template.json`](template.json) in the repository root is an empty chat object in exactly the format Google AI Studio stores on Google Drive: `runSettings`, `systemInstruction` and `chunkedPrompt` with an empty `chunks` list. Add your messages to `chunks` — and the conversation is processed like a native AI Studio export. Standard, extended and raw modes, PDF/Markdown, statistics and the compression ratio all work the same way.
+The tool is not tied to Google AI Studio. [`template.json`](template.json) in the repository root is a blank chat object with exactly the same keys Google AI Studio stores on Google Drive: `runSettings`, `systemInstruction` and `chunkedPrompt`. Every value is empty (`""`, `0`, `false`, `[]`, `{}`), and `chunks` holds one blank skeleton per standard chunk type: user message, model answer, reasoning block and attachment. Fill in the values, delete the skeletons you do not need — and the conversation is processed like a native AI Studio export. Standard, extended and raw modes, PDF/Markdown, statistics and the compression ratio all work the same way.
 
 That means you can bring a chat from ChatGPT, Claude, Telegram, Discord, a custom app or a plain text log: convert it once into this object and use the tool as usual.
 
@@ -115,7 +115,7 @@ That means you can bring a chat from ChatGPT, Claude, Telegram, Discord, a custo
 - `role` and `createTime` can be omitted: a chunk without `role` is treated as a user message, and a missing timestamp simply leaves that message undated.
 - A bare JSON array of chunks, or an object with a `messages`, `history`, `contents`, `prompts` or `chunks` array, is also accepted — useful when adapting an existing export without rewriting its top level.
 
-`template.json` itself has no messages, so the tool reports "no turns" until you fill `chunks`. The test suite checks that it keeps the standard top-level structure and parses as soon as messages are added.
+`template.json` keeps the keys of a real export but has no filled messages, so the tool reports "no turns" until you fill the blanks. The test suite checks the standard key set and that the object parses as soon as values are added.
 
 ## Installation
 
