@@ -50,17 +50,18 @@ Token counters come from each chunk's `tokenCount`, so the statistics match the 
 
 ## Any chat: the JSON template
 
-The tool is not tied to Google AI Studio. [`template.json`](template.json) in the repository root is a minimal valid chat file in the format the parser expects: copy it, replace the text, add or remove chunks — and the conversation is processed exactly like a native AI Studio export. Standard, extended and raw modes, PDF/Markdown, statistics and the compression ratio all work the same way.
+The tool is not tied to Google AI Studio. [`template.json`](template.json) in the repository root is an empty chat object in exactly the format Google AI Studio stores on Google Drive: `runSettings`, `systemInstruction` and `chunkedPrompt` with an empty `chunks` list. Add your messages to `chunks` — and the conversation is processed like a native AI Studio export. Standard, extended and raw modes, PDF/Markdown, statistics and the compression ratio all work the same way.
 
-That means you can bring a chat from ChatGPT, Claude, Telegram, Discord, a custom app or a plain text log: convert it once into this JSON and use the tool as usual.
+That means you can bring a chat from ChatGPT, Claude, Telegram, Discord, a custom app or a plain text log: convert it once into this object and use the tool as usual.
 
-**Top level**
+**Top level (the same keys as a real export)**
 
 | Field | Required | Purpose |
 | --- | --- | --- |
-| `chunkedPrompt.chunks` | yes | ordered list of messages; the only structurally required part |
-| `runSettings.model` | optional | model name shown in the archive header |
-| `systemInstruction.parts[].text` | optional | original system prompt; can be excluded from the archive |
+| `runSettings` | optional | generation settings; `model` is shown in the archive header |
+| `systemInstruction` | optional | original system prompt as `{"parts": [{"text": "..."}]}`; an empty `{}` means there is none |
+| `chunkedPrompt.chunks` | yes | ordered list of messages — the only structurally required part |
+| `chunkedPrompt.pendingInputs` | optional | present in real exports, ignored by the parser; may stay empty |
 
 **One chunk = one message or one reasoning block**
 
@@ -74,15 +75,34 @@ That means you can bring a chat from ChatGPT, Claude, Telegram, Discord, a custo
 | `parts` | optional | fallback text source; supports `{"text": "...", "thought": true}` |
 | `driveImage`, `driveDocument`, `driveAudio`, `driveVideo`, `driveFile` | optional | attachment markers; files are never downloaded |
 
-**Minimal example**
+**Filling the empty object**
 
 ```json
 {
+  "runSettings": {
+    "temperature": 1.0,
+    "model": "models/gemini-3.1-pro-preview",
+    "topP": 0.95,
+    "topK": 64,
+    "maxOutputTokens": 65536
+  },
+  "systemInstruction": {},
   "chunkedPrompt": {
     "chunks": [
-      { "text": "Hello!", "role": "user", "tokenCount": 3, "createTime": "2026-01-01T10:00:00.000Z" },
-      { "text": "Hi! How can I help?", "role": "model", "tokenCount": 6, "createTime": "2026-01-01T10:00:02.000Z" }
-    ]
+      {
+        "text": "Hello!",
+        "role": "user",
+        "tokenCount": 3,
+        "createTime": "2026-01-01T10:00:00.000Z"
+      },
+      {
+        "text": "Hi! How can I help?",
+        "role": "model",
+        "tokenCount": 6,
+        "createTime": "2026-01-01T10:00:02.000Z"
+      }
+    ],
+    "pendingInputs": []
   }
 }
 ```
@@ -95,7 +115,7 @@ That means you can bring a chat from ChatGPT, Claude, Telegram, Discord, a custo
 - `role` and `createTime` can be omitted: a chunk without `role` is treated as a user message, and a missing timestamp simply leaves that message undated.
 - A bare JSON array of chunks, or an object with a `messages`, `history`, `contents`, `prompts` or `chunks` array, is also accepted — useful when adapting an existing export without rewriting its top level.
 
-`template.json` is also the file used by the tests, so it always stays compatible with the current parser.
+`template.json` itself has no messages, so the tool reports "no turns" until you fill `chunks`. The test suite checks that it keeps the standard top-level structure and parses as soon as messages are added.
 
 ## Installation
 

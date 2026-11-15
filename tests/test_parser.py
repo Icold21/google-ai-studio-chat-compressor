@@ -86,15 +86,31 @@ def test_turn_count_after_merge(raw):
     assert archive.turn_count == 3
 
 
-def test_repository_template_is_valid():
-    archive = load_chat(TEMPLATE)
-    assert archive.turn_count == 2
+def test_repository_template_is_standard_and_empty():
+    data = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    assert set(data) == {"runSettings", "systemInstruction", "chunkedPrompt"}
+    assert data["runSettings"]["model"].startswith("models/")
+    assert data["chunkedPrompt"]["chunks"] == []
+    assert data["chunkedPrompt"]["pendingInputs"] == []
+
+    # The empty object becomes a working chat as soon as chunks are added.
+    data["chunkedPrompt"]["chunks"] = [
+        {
+            "text": "Hello!",
+            "role": "user",
+            "tokenCount": 3,
+            "createTime": "2026-01-01T10:00:00.000Z",
+        },
+        {
+            "text": "Hi! How can I help?",
+            "role": "model",
+            "tokenCount": 6,
+            "createTime": "2026-01-01T10:00:02.000Z",
+        },
+    ]
+    archive = parse_chat(data, to_local=False)
+    assert archive.turn_count == 1
     assert archive.model == "models/gemini-3.1-pro-preview"
-    assert archive.system_instruction.startswith("Optional system prompt")
-    assert archive.turns[0].user_text.startswith("First user message")
-    assert archive.turns[0].model_thinking.startswith("Optional reasoning block")
-    assert archive.turns[1].attachments_label == "1 image"
-    assert archive.stats.total_tokens > 0
 
 
 def test_parse_bad_file(tmp_path):
