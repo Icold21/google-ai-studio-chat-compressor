@@ -1,82 +1,59 @@
 # Google AI Studio Chat Compressor
 
-**Built around the Google AI Studio chat format: turn a long conversation into a tidy PDF or Markdown archive without losing the thread of the dialogue.**
+When a Gemini chat in Google AI Studio fills its context window, the conversation is over. The window is full, new messages are rejected, and there is no button that says "continue elsewhere".
 
-Google AI Studio stores every conversation on Google Drive as a structured JSON, and that object is the input format this tool is built for. When Gemini's context window fills up, the chat has to be moved to a new session. Copying megabytes of verbose answers by hand makes no sense: in a continuous conversation, the user's requests already carry a compressed summary of the previous answers. This tool extracts that chain, optionally condenses every model response with a local LLM through [Ollama](https://ollama.com/), and produces a compact, readable archive. Chats from other platforms can be converted to the same JSON with [`template.json`](template.json) — the pipeline stays exactly the same.
+The chat itself is not lost. Google AI Studio keeps a copy on Google Drive as plain JSON, so the whole dialogue can be rebuilt in a new session. The problem is size: mine was 1.53 million tokens, and pasting that by hand makes no sense.
 
-![GUI](docs/screenshot-gui-light.png)
+This is a small tool I wrote for that case. It reads the JSON, keeps my messages, and does something reasonable with the model's answers: replaces them with placeholders, condenses them into short cards using a local model, or leaves everything as it is. The result is a PDF or a Markdown file that can be attached to a new chat.
 
-- **Fast:** the standard mode builds an archive in seconds and needs no external models.
-- **Deep:** the extended mode turns every response into a four-layer meta-summary (thinking trajectory, facts, quotes, intent).
-- **Lossless:** the raw mode keeps the whole dialogue verbatim — a plain readable copy of the chat.
-- **Format-first, not vendor-locked:** the input is the Google AI Studio chat JSON; ChatGPT, Claude, Telegram and custom logs can be converted to it with the bundled template.
-- **Two formats:** PDF for reading and uploading to Gemini, Markdown for Obsidian and knowledge bases.
-- **Local:** nothing is uploaded anywhere; the extended mode only talks to `localhost`.
-- **Resumable:** summaries are cached after every turn, so an interrupted run continues where it stopped.
-- **Measurable:** every build reports the estimated archive size and compression ratio.
-- **Bilingual:** English and Russian UI; the archive protocol labels follow the selected language.
-- **Two skins:** light and dark themes.
-- **Bias-aware:** the system prompt and the final self-message can be excluded — they steer a reader model far more than the dialogue itself.
-- **GUI and CLI:** both are thin shells over the same pipeline.
+On my own archive the PDF came out at 207,201 tokens across 370 pages, about seven times smaller than the original. The new session continued the conversation mid-thought.
 
-## Contents
+![The GUI](docs/screenshot-gui-light.png)
 
-- [How it works](#how-it-works)
-- [Any chat: the JSON template](#any-chat-the-json-template)
-- [Installation](#installation)
-- [Desktop app](#desktop-app)
-- [Command line](#command-line)
-- [Raw mode](#raw-mode)
-- [Extended mode and Ollama](#extended-mode-and-ollama)
-- [Archive formats](#archive-formats)
-- [Standalone executable](#standalone-executable)
-- [Project structure](#project-structure)
-- [Privacy](#privacy)
-- [Limitations](#limitations)
-- [Development and tests](#development-and-tests)
-- [Citation](#citation)
+Three things it does:
+
+- compresses a chat into an archive you can attach to a new session, in PDF or Markdown;
+- optionally summarises each answer with a local model through [Ollama](https://ollama.com/), so code and facts survive;
+- keeps everything on your machine. Nothing is uploaded anywhere.
 
 ## How it works
 
-1. **Get the chat file.** For AI Studio, download the JSON from Google Drive: `My Drive → Google AI Studio → <chat name>`. For any other platform, put the messages into the same object using [`template.json`](template.json).
-2. **Parse.** The parser reads `chunkedPrompt.chunks`, merges text chunks with attachments by `createTime`, and builds pairs of "user message → model response". Text comes from the canonical `text` field — no rebuilding from `parts` and no "smart" deduplication, so the archive stays verbatim.
-3. **Compress.**
-   - *Standard mode* replaces responses with a `[RESPONSE]` placeholder. The meaning is reconstructed from the chain of requests.
-   - *Extended mode* sends every pair to a local model and stores a four-item card.
-   - *Raw mode* renders the whole dialogue as is: user messages, full model responses and raw `thinking`, with no summarisation or placeholders.
-4. **Finale.** The last `N` turns (2 by default) go to a separate section uncut, together with raw `thinking`. This is the assistant's message to itself, an anchor for continuing the conversation. Raw mode skips this split because every turn is already included.
-5. **Export.** PDF is built with ReportLab in Google's palette; Markdown uses semantic tags for Obsidian and prompting.
+1. Download the chat JSON from Google Drive: `My Drive → Google AI Studio → <chat name>`. For chats from other services, put the messages into the same shape using [`template.json`](template.json).
+2. The parser reads `chunkedPrompt.chunks`, merges text chunks with their attachments by `createTime`, and builds pairs of "my message → model answer". Text is taken from the `text` field as is, without rebuilding or deduplicating.
+3. Each answer is handled according to the mode: replaced with a `[RESPONSE]` placeholder, summarised into a four-part card, or kept in full.
+4. The last few turns (two by default) are moved to the end of the archive untouched, together with the raw `thinking` blocks. That is the anchor for continuing the dialogue.
+5. The archive is written to PDF (ReportLab) or Markdown (semantic tags for Obsidian and for prompting).
 
-Token counters come from each chunk's `tokenCount`, so the statistics match the AI Studio interface. A converted chat needs `tokenCount` filled in for the statistics and the compression ratio to be meaningful.
+Token counts come from each chunk's `tokenCount`, so the numbers match what AI Studio shows. If you converted a chat yourself, fill `tokenCount` in, otherwise the statistics and the compression ratio will read zero.
 
-## Any chat: the JSON template
+## The JSON template
 
-The input format is the Google AI Studio chat object, and the tool is built around it. [`template.json`](template.json) in the repository root is a blank version of that object, with exactly the same keys Google AI Studio stores on Google Drive: `runSettings`, `systemInstruction` and `chunkedPrompt`. Every value is empty (`""`, `0`, `false`, `[]`, `{}`), and `chunks` holds one blank skeleton per standard chunk type: user message, model answer, reasoning block and attachment. Fill in the values, delete the skeletons you do not need — and the conversation is processed like a native AI Studio export. Standard, extended and raw modes, PDF/Markdown, statistics and the compression ratio all work the same way.
+The input is the Google AI Studio chat object. [`template.json`](template.json) is an empty one with the same keys a real export has: `runSettings`, `systemInstruction` and `chunkedPrompt`. Every value is blank, and `chunks` contains one skeleton per chunk type (my message, model answer, reasoning block, attachment). Fill in what you need, delete the rest, and the chat is processed like a native export.
 
-That means you can bring a chat from ChatGPT, Claude, Telegram, Discord, a custom app or a plain text log: convert it once into this object and use the tool as usual.
+That is also how chats from ChatGPT, Claude, Telegram, Discord or a plain text log get in: convert once, then use the same pipeline.
 
-**Top level (the same keys as a real export)**
+**Top level**
 
-| Field | Required | Purpose |
+| Field | Required | What it is |
 | --- | --- | --- |
-| `runSettings` | optional | generation settings; `model` is shown in the archive header |
-| `systemInstruction` | optional | original system prompt as `{"parts": [{"text": "..."}]}`; an empty `{}` means there is none |
-| `chunkedPrompt.chunks` | yes | ordered list of messages — the only structurally required part |
-| `chunkedPrompt.pendingInputs` | optional | present in real exports, ignored by the parser; may stay empty |
+| `runSettings` | no | generation settings; `model` ends up in the archive header |
+| `systemInstruction` | no | the original system prompt as `{"parts": [{"text": "..."}]}`; `{}` means there was none |
+| `chunkedPrompt.chunks` | yes | the ordered list of messages |
+| `chunkedPrompt.pendingInputs` | no | present in real exports, ignored by the parser |
 
-**One chunk = one message or one reasoning block**
+**One chunk is one message or one reasoning block**
 
-| Field | Required | Purpose |
+| Field | Required | What it is |
 | --- | --- | --- |
-| `text` | yes, unless the chunk is an attachment | canonical message text; the archive is built from it |
-| `role` | recommended | `user` or `model`; aliases such as `assistant`, `human`, `bot`, `gemini` are recognised |
-| `createTime` | recommended | ISO-8601 timestamp (`2026-01-01T10:00:00.000Z`); used for the archive timeline and for merging chunk groups |
-| `tokenCount` | recommended | per-message token count; feeds the statistics and the compression ratio |
-| `isThought` | optional | `true` marks a reasoning block, rendered as `thinking` in raw and extended modes |
-| `parts` | optional | fallback text source; supports `{"text": "...", "thought": true}` |
-| `driveImage`, `driveDocument`, `driveAudio`, `driveVideo`, `driveFile` | optional | attachment markers; files are never downloaded |
+| `text` | yes, unless it is an attachment | the message text the archive is built from |
+| `role` | recommended | `user` or `model`; `assistant`, `human`, `bot`, `gemini` also work |
+| `createTime` | recommended | ISO-8601 timestamp; used for the timeline and for merging chunk groups |
+| `tokenCount` | recommended | tokens in this message; feeds the statistics and the ratio |
+| `isThought` | no | `true` marks a reasoning block, shown as `thinking` |
+| `parts` | no | fallback text source, supports `{"text": "...", "thought": true}` |
+| `driveImage`, `driveDocument`, `driveAudio`, `driveVideo`, `driveFile` | no | attachment markers; the files themselves are never downloaded |
 
-**Filling the empty object**
+A minimal filled example:
 
 ```json
 {
@@ -108,19 +85,19 @@ That means you can bring a chat from ChatGPT, Claude, Telegram, Discord, a custo
 }
 ```
 
-**Conversion tips**
+A few things that are easy to get wrong:
 
-- Keep chunks in chronological order: the parser walks the list from top to bottom.
-- Attachments that belong to one message must share its `createTime`; they are merged into it automatically.
-- Without `tokenCount`, the archive still builds, but the token statistics and the compression ratio show `0` — fill the field with your own estimate (roughly 2.5 characters per token) if you want them.
-- `role` and `createTime` can be omitted: a chunk without `role` is treated as a user message, and a missing timestamp simply leaves that message undated.
-- A bare JSON array of chunks, or an object with a `messages`, `history`, `contents`, `prompts` or `chunks` array, is also accepted — useful when adapting an existing export without rewriting its top level.
+- keep chunks in chronological order, the parser walks the list from top to bottom;
+- attachments of one message must share its `createTime`, they get merged into it;
+- without `tokenCount` the archive still builds, but the statistics show zero (a rough estimate is 2.5 characters per token);
+- `role` and `createTime` can be omitted, then the chunk is treated as a user message with no date;
+- a bare array of chunks, or an object with a `messages`, `history`, `contents`, `prompts` or `chunks` array, is also accepted.
 
-`template.json` keeps the keys of a real export but has no filled messages, so the tool reports "no turns" until you fill the blanks. The test suite checks the standard key set and that the object parses as soon as values are added.
+`template.json` has no messages, so the tool says "no turns" until you fill it. The test suite checks the key set and that the object parses once values are added.
 
 ## Installation
 
-Python 3.10+ is required.
+Python 3.10 or newer.
 
 ```bash
 git clone https://github.com/Icold21/google-ai-studio-chat-compressor.git
@@ -135,7 +112,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-For the CLI alone, `pip install reportlab` is enough; the full `requirements.txt` also brings PyQt6 and tqdm.
+If you only need the command line, `pip install reportlab` is enough. `requirements.txt` adds PyQt6 and tqdm for the GUI and the progress bar.
 
 ## Desktop app
 
@@ -143,25 +120,15 @@ For the CLI alone, `pip install reportlab` is enough; the full `requirements.txt
 python app.py
 ```
 
-or:
+or
 
 ```bash
 python -m chat_compressor --gui
 ```
 
-What the window offers:
+The window has a file picker with drag & drop and a live stats panel (turns, tokens, period, size), the three modes, Ollama settings with a **Check** button, participant names, archive title, the number of finale turns, output paths and the cache path. There is a progress bar, a log, a **Cancel build** button and a button that opens the output folder. Language (English / Russian) and theme (light / dark) switch on the fly and are remembered between launches.
 
-- chat JSON selection or drag & drop, with a live stats panel (turns, tokens, period, file size);
-- standard, extended and raw modes;
-- Ollama settings: URL, model with a "Check" button, context, temperature, response limit;
-- participant names, archive title, number of finale turns;
-- PDF and/or Markdown output, output path and cache path;
-- progress, log, an explicit **Cancel build** button and "open folder";
-- language switch (English / Русский) and theme switch (light / dark) — both persisted.
-
-Build parameters and the language switch are locked while a build is running; the current run uses the settings captured at the moment you press **Build archive**.
-
-Settings are remembered between launches.
+Once a build starts, the parameters are locked: the run uses the settings captured at the moment you press **Build archive**.
 
 <p align="center">
   <img src="docs/screenshot-gui-dark.png" alt="Dark theme" width="820">
@@ -170,51 +137,46 @@ Settings are remembered between launches.
 ## Command line
 
 ```bash
-# File statistics only — no build
+# statistics only, no build
 python -m chat_compressor --stats -i chat.json
 
-# Standard mode: PDF and Markdown
+# standard mode: PDF and Markdown
 python -m chat_compressor -i chat.json -o archive.pdf --formats pdf,md \
     --user-name "Ivan" --assistant-name "Neural friend"
 
-# Extended mode through Ollama
+# extended mode through Ollama
 python -m chat_compressor -i chat.json -o archive.pdf --mode extended \
     --model qwen3.5:4b --num-ctx 8192 --num-predict 600
 
-# Raw mode: the full dialogue verbatim, no compression
+# raw mode: the whole dialogue, no compression
 python -m chat_compressor -i chat.json -o archive.md --mode raw --formats md
 ```
 
-Useful flags:
-
-| Flag | Purpose |
+| Flag | What it does |
 | --- | --- |
-| `-i, --input` | chat JSON file (required) |
-| `-o, --output` | base output path; the format follows the extension |
+| `-i, --input` | chat JSON file |
+| `-o, --output` | base output path, the format follows the extension |
 | `--formats pdf,md` | which files to build |
 | `--mode standard\|extended\|raw` | compression mode |
-| `--finale N` | number of trailing turns kept uncut (`0` disables the final message) |
-| `--cache PATH` | summary cache location |
+| `--finale N` | how many trailing turns stay uncut (`0` disables the final block) |
+| `--cache PATH` | where summaries are cached |
 | `--no-cache` | ignore the cache |
-| `--no-system-instruction` | omit the original system prompt from the archive |
-| `--utc` | show UTC instead of local time |
+| `--no-system-instruction` | leave the original system prompt out of the archive |
+| `--utc` | print UTC instead of local time |
 | `--lang en\|ru` | language of messages and of the archive |
-| `--stats` | print file statistics only |
+| `--stats` | print statistics and exit |
 | `--list-models` | list models installed in Ollama |
 | `--think` | let the analyst model reason before answering |
 
-Full reference: `python -m chat_compressor --help`.
+Everything else: `python -m chat_compressor --help`.
 
-## Raw mode
+## Modes
 
-Sometimes no compression is needed at all — you just want a tidy, readable copy of the conversation. Raw mode renders every turn in order:
+**Standard** replaces every answer with a `[RESPONSE]` placeholder. The archive keeps my messages, timestamps and the header, and builds in seconds without any model. This works because in a continuous conversation my next message already contains the reaction to the previous answer: agreement, objection, a joke, a thank you. The chain of requests carries enough signal to restore the thread. What it does not carry is code and formulas.
 
-- user messages with exact timestamps;
-- the model's full responses, verbatim;
-- the raw `thinking` block when it was recorded;
-- the system instruction, if **Include system instruction** is on.
+**Extended** sends each pair to a local model and stores a four-part card: thinking trajectory, summary, key quotes, intent. Slower (minutes on a few hundred messages), but technical details survive. Response budget is set by `--num-predict`, 600 tokens by default.
 
-No Ollama, no cache, no placeholders. The finale setting is ignored because the whole dialogue is already included. This is the mode to pick for a plain PDF/Markdown export, an archive for a knowledge base, or a quick look at a chat without running a local model.
+**Raw** writes everything as it was: my messages with timestamps, full answers, raw `thinking`, and the system instruction if it is enabled. No model, no cache, no placeholders. The finale setting is ignored here because the whole dialogue is already in the file.
 
 ## Extended mode and Ollama
 
@@ -225,9 +187,9 @@ ollama serve
 
 Then pick the extended mode in the GUI or add `--mode extended`.
 
-Why Qwen: compact models tend to slip into role-play when analysing an emotional dialogue and start answering the user instead of writing a report. Qwen holds the "independent analyst" instruction noticeably better. Tested options: `qwen3.5:4b` (8k context) and `qwen2.5:3b`.
+Qwen is not a random choice. Small models tend to slip into role-play when they analyse an emotional conversation: instead of a report they start answering the user. I ran into this with `gemma3:4b` on the first tests. `qwen3.5:4b` (8k context) and `qwen2.5:3b` hold the "independent analyst" instruction much better.
 
-Every turn becomes a card:
+Each turn becomes a card:
 
 ```text
 1. Thinking trajectory: ...
@@ -236,56 +198,41 @@ Every turn becomes a card:
 4. Model intent: ...
 ```
 
-Structural headings stay in English, while the body is written in the selected language. This gives the reader model hard attention anchors and keeps the token overhead of markup low.
+The headings stay in English while the body is written in the selected language. English service tags are shorter in tokens and give the reader model clear boundaries between protocol and content.
 
-If a turn does not fit into the context, it is trimmed with both the head and the tail preserved. The analyst response budget is set by `--num-predict` (600 tokens by default).
-
-The **Allow the analyst model to think** checkbox is enabled only when the selected model advertises the `thinking` capability (for example, `qwen3.5:4b`). When it is on, the response limit applies to the visible answer *after* the thinking prefix: a separate reasoning budget is reserved, so thinking does not eat the summary length.
+If a turn does not fit the context, it is trimmed from both ends. The **Allow the analyst model to think** checkbox appears only for models that advertise the `thinking` capability, such as `qwen3.5:4b`. When it is on, the response limit applies to the visible answer after the reasoning block: thinking gets its own budget and does not eat into the summary length.
 
 ## Archive formats
 
-### PDF
+PDF uses Google's palette: blue blocks for my messages, green cards for analysis, a light blue final section. The header carries participants, model, period and turn count. Page numbers run through the whole document. Cyrillic, long lines and page breaks are handled, and there is no browser or LaTeX involved, just ReportLab.
 
-- Google palette: blue user blocks, green analysis cards, a light-blue final section;
-- a header with participants, dialogue model, period and turn count;
-- continuous page numbering and a footer;
-- correct Cyrillic, long-line wrapping and page breaks;
-- built with ReportLab, no browser or LaTeX required.
+![A PDF page](docs/screenshot-pdf-en.png)
 
-![PDF sample](docs/screenshot-pdf-en.png)
+Markdown uses the same structure with semantic tags (`[RESPONSE_SUMMARY • …]`, `[THINKING]`, `[MODEL_SELF_INSTRUCTION]`), plus an Obsidian callout that explains the layout. This is the version to drop into a knowledge base or attach as external context.
 
-### Markdown
+## The system prompt and the final message
 
-- metadata in the header and semantic tags such as `[RESPONSE_SUMMARY • …]`, `[THINKING]`, `[MODEL_SELF_INSTRUCTION]`;
-- an Obsidian callout with the archive structure;
-- ready to be attached to a model as external context.
+The original system instruction and the closing `[MODEL_SELF_INSTRUCTION]` block are the strongest levers in the archive, and that is the problem. A model reading the file may follow those instructions instead of the actual conversation, inheriting a role, a tone or a set of rules the dialogue never established. Sometimes it starts "saving" the user or turns formal, because the manifest said so.
 
-## Protocol bias: the system prompt and the final message
+Both blocks can be removed:
 
-The original system instruction and the final `[MODEL_SELF_INSTRUCTION]` block are powerful steering tools — and that is exactly the risk. A reader model may follow those explicit instructions instead of the natural dynamics of the conversation, inheriting a role, tone or set of rules that the dialogue itself never established.
+- **Final turns** set to `0` (or `--finale 0`) drops the final self-message;
+- **Include system instruction** off (or `--no-system-instruction`) keeps the original prompt out of the PDF and Markdown.
 
-For many archives the neutral chain of turns works better on its own. The tool lets you exclude both:
+Keep them when transferring a persona is the whole point. Drop them when you want the new session to read the history and continue on its own; a plain chain of turns often does that better than any written manifesto.
 
-- set **Final turns** to `0` (or use `--finale 0`) — the final self-message is not added;
-- uncheck **Include system instruction** (or use `--no-system-instruction`) — the original system prompt is not printed into the PDF or Markdown.
+## Standalone build
 
-Keep them when transferring a role, style or persona is the main goal; drop them when you want the new session to read the history without being pushed into a pre-written character.
-
-## Standalone executable
-
-The GUI can be packaged into a single self-contained binary: no Python, PyQt6 or other dependencies on the target machine.
+The GUI can be packed into a single binary, so the target machine needs neither Python nor PyQt6.
 
 ```bash
 pip install -e ".[build]"
 python build_installer.py --exe-only
 ```
 
-The result lands in `dist/`:
+The file lands in `dist/`: `ChatCompressor.exe` on Windows, `ChatCompressor` on Linux and macOS. Expect 50 to 120 MB, PyQt6 is heavy.
 
-- Windows: `dist/ChatCompressor.exe`
-- Linux / macOS: `dist/ChatCompressor`
-
-On Windows you can also build a real installer:
+On Windows there is also a real installer:
 
 ```bash
 winget install --id JRSoftware.InnoSetup -e
@@ -293,29 +240,29 @@ python build_installer.py
 # -> dist/GoogleAIStudioChatCompressor-Setup-<version>.exe
 ```
 
-The installer asks for the installation directory, copies the application, `LICENSE` and `README.md` there, creates Desktop and Start Menu shortcuts and registers an uninstaller in "Apps & features". It supports English and Russian wizard languages and installs per-user by default (no UAC), with an option to install for all users.
+It asks for a directory, copies the app, `LICENSE` and `README.md`, creates Desktop and Start Menu shortcuts, registers an uninstaller in "Apps & features", speaks English and Russian, and installs per-user by default (no UAC), with an option to install for everyone.
 
-`build_installer.py` uses PyInstaller with [`ChatCompressor.spec`](ChatCompressor.spec) and Inno Setup with [`installer/ChatCompressor.iss`](installer/ChatCompressor.iss). The icon is generated from `chat_compressor/gui/assets/icon.svg`; `icon.ico` is committed for Windows. Expect a 50–120 MB binary depending on the platform: PyQt6 is embedded.
+`build_installer.py` drives PyInstaller with [`ChatCompressor.spec`](ChatCompressor.spec) and Inno Setup with [`installer/ChatCompressor.iss`](installer/ChatCompressor.iss). The icon is generated from `chat_compressor/gui/assets/icon.svg`; `icon.ico` is committed for Windows.
 
-## Project structure
+## What is in the repo
 
 ```text
 google-ai-studio-chat-compressor/
 ├── app.py                      # GUI launcher (double-click)
-├── build_installer.py          # exe + Windows installer builder
+├── build_installer.py          # exe and Windows installer
 ├── ChatCompressor.spec         # PyInstaller recipe
 ├── installer/ChatCompressor.iss  # Inno Setup script
 ├── pyproject.toml              # package, dependencies, entry points
 ├── requirements.txt
-├── template.json               # blank AI Studio-format chat for any platform
+├── template.json               # blank AI Studio-format chat
 ├── chat_compressor/
-│   ├── models.py               # domain dataclasses
-│   ├── parser.py               # AI Studio JSON → turns and tokens
-│   ├── cache.py                # hashed summary cache with atomic writes
-│   ├── ollama.py               # stdlib Ollama client with streaming
+│   ├── models.py               # dataclasses
+│   ├── parser.py               # JSON → turns and tokens
+│   ├── cache.py                # hashed summary cache, atomic writes
+│   ├── ollama.py               # stdlib client with streaming
 │   ├── summarizer.py           # prompts, context budget, trimming
 │   ├── pipeline.py             # parse → summarise → export
-│   ├── i18n.py                 # English/Russian strings
+│   ├── i18n.py                 # English and Russian strings
 │   ├── cli.py                  # command line
 │   ├── exporters/
 │   │   ├── pdf.py              # ReportLab
@@ -331,33 +278,30 @@ google-ai-studio-chat-compressor/
 └── .github/workflows/ci.yml
 ```
 
-More about the internals: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+How the compression numbers are calculated is described in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Privacy
 
-- The tool never uploads data anywhere.
-- The extended mode only contacts the local Ollama server (`http://localhost:11434`).
-- Attachments are not downloaded: the archive records only their type and count.
-- `results/`, summary caches and personal PDFs are excluded from the repository by `.gitignore`.
+Nothing leaves the machine. The extended mode talks only to `http://localhost:11434`. Attachments are not downloaded: the archive records their type and count, nothing more. `results/` and summary caches are in `.gitignore`, so personal archives do not end up in the repository.
 
 ## Limitations
 
-- The standard mode loses unique code and formulas from model responses; use the extended mode for technical conversations.
-- The raw mode keeps everything, so a long chat produces a long PDF — that is the point, but expect tens of megabytes for very large dialogues.
-- The input must follow the Google AI Studio chat shape (or its documented aliases); chats from other services need a one-time conversion with `template.json`.
-- Attachments are not downloaded: the JSON only carries their type and identifiers (Google Drive file ids in AI Studio exports).
-- Timestamps in the JSON are UTC. By default the tool converts them to local time (`--utc` disables this).
-- "Total turns" counts user messages: several chunks with attachments and the same `createTime` are merged into one message. This is why the number can be lower than the raw chunk count.
-- A 500-page PDF takes a few seconds to build and memory proportional to the archive size.
+- Standard mode loses unique code and formulas from answers. For technical conversations use extended mode.
+- Raw mode keeps everything, so the PDF is as long as the chat. Expect tens of megabytes on very large dialogues.
+- The input must be the AI Studio chat shape or its documented aliases. Other services need a one-time conversion through `template.json`.
+- Attachments are not downloaded, only their identifiers are available in the JSON.
+- Timestamps in the JSON are UTC and are converted to local time by default; `--utc` turns that off.
+- "Total turns" counts user messages, so several chunks with attachments and the same `createTime` become one turn. That is why the number can be lower than the chunk count.
+- A 500-page PDF takes a few seconds and memory proportional to the archive.
 
-## Development and tests
+## Tests
 
 ```bash
 pip install -e ".[dev]"
 pytest
 ```
 
-The tests use a synthetic chat from `tests/fixtures/` — no personal data. The English demo used for the screenshots and PDF preview lives in `docs/demo_chat.json`.
+The fixtures are synthetic, no personal data. The English demo used for the screenshots lives in `docs/demo_chat.json`.
 
 ## License
 
@@ -365,7 +309,7 @@ MIT. See [LICENSE](LICENSE).
 
 ## Citation
 
-If you use this tool in your work or writing, please cite it:
+If you use the tool in your own work, a link back is enough. For anything formal:
 
 ```bibtex
 @misc{google_ai_studio_chat_compressor2026,
