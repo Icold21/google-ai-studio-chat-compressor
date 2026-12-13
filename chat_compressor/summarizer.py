@@ -9,7 +9,7 @@ from .i18n import get_language
 from .models import LayoutOptions, OllamaConfig, Turn
 from .ollama import OllamaClient
 
-PROMPT_VERSION = 4
+PROMPT_VERSION = 5
 
 # Qwen's tokenizer spends roughly 2.5 characters per token on Russian and a bit
 # more on English. The estimate is deliberately conservative.
@@ -26,10 +26,16 @@ RULES:
 and never role-play the conversation.
 3. Your text is an external meta-review, not a continuation of the dialogue.
 4. Do not add preambles, apologies or Markdown formatting.
+5. LANGUAGE IS STRICT: every sentence of the analysis must be written in \
+{language}. Never mix languages. The ONLY English words allowed in the whole \
+answer are the four mandatory headings below; after each heading, the body \
+text continues in {language}. Quoting the dialogue is allowed, but the frame \
+around each quote must still be in {language}.
 
 {finale_context}\
 OUTPUT FORMAT — CRITICAL. The answer contains exactly four items with these \
-headings, verbatim in English:
+headings, verbatim in English (only the headings are English; the text after \
+each heading is in {language}):
 
 1. Thinking trajectory: a brief analysis of the model's reasoning, its forks and motives.
 2. Response summary: the essence of what the model told the user — facts, decisions, steps.
